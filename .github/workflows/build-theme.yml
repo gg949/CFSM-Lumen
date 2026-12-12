@@ -1,0 +1,80 @@
+name: Build theme
+
+# 四分支流水线（与 CFSM-SAO 相同）：
+#   main    -> 构建 -> 发布到 dist 分支根目录（正式版）
+#   preview -> 构建 -> 发布到 dist-preview 分支根目录（测试版）
+# dist / dist-preview 不存在时自动创建，存在时追加提交（不强推、不改历史）。
+# 不要手动修改 dist / dist-preview 分支，它们只由本 workflow 写入。
+
+on:
+  push:
+    branches:
+      - main
+      - preview
+
+permissions:
+  contents: write
+
+# 同一产物分支的多次推送排队执行，避免并发推送互相覆盖
+concurrency:
+  group: build-theme-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build dist/
+        run: bash tools/build.sh
+
+      - name: Publish to artifact branch
+        env:
+          SRC_BRANCH: ${{ github.ref_name }}
+          SRC_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$SRC_BRANCH" = "main" ]; then
+            TARGET="dist"
+          else
+            TARGET="dist-preview"
+          fi
+          echo "Publishing $SRC_BRANCH@$SRC_SHA -> $TARGET"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          PUBLISH_DIR="$RUNNER_TEMP/publish"
+          rm -rf "$PUBLISH_DIR"
+          # 清掉可能残留的旧 publish worktree（Actions 全新检出时为空操作）
+          git worktree list --porcelain | awk '/^worktree /{print $2}' | while read -r wt; do
+            if [ "$wt" != "$PWD" ]; then git worktree remove --force "$wt" 2>/dev/null || true; fi
+          done
+          git worktree prune
+          git branch -D "$TARGET" 2>/dev/null || true
+
+          if git show-ref --verify --quiet "refs/remotes/origin/$TARGET"; then
+            # 产物分支已存在：在其最新提交上追加
+            git worktree add -B "$TARGET" "$PUBLISH_DIR" "origin/$TARGET"
+          else
+            # 产物分支不存在：创建孤儿分支，根目录只放产物
+            git worktree add --detach "$PUBLISH_DIR"
+            git -C "$PUBLISH_DIR" switch --orphan "$TARGET"
+            git -C "$PUBLISH_DIR" rm -rf --quiet . 2>/dev/null || true
+          fi
+
+          # 同步产物到分支根目录（删除已不存在的旧文件，保留 .git）
+          rsync -a --delete --exclude ".git" dist/ "$PUBLISH_DIR/"
+
+          cd "$PUBLISH_DIR"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No artifact changes; nothing to publish."
+            exit 0
+          fi
+          git commit -m "build: $SRC_BRANCH@${SRC_SHA:0:7}" -m "Source: $SRC_BRANCH@$SRC_SHA"
+          git push origin "$TARGET"

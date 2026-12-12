@@ -1,0 +1,5 @@
+node_modules/
+*.zip
+# 构建产物由 GitHub Actions 生成并发布到 dist / dist-preview 分支，
+# 源码分支（main / preview）不提交 dist/。
+dist/

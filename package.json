@@ -1,0 +1,1 @@
+{"name":"cfsm-lumen","version":"1.0.0","private":true,"description":"澄 Lumen — CF-Server-Monitor 第三方主题（拟态流体毛玻璃）","scripts":{"build":"sh tools/build.sh","mock":"node tools/mock.mjs"}}
