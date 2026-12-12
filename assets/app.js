@@ -17,7 +17,7 @@ const PRESETS={
  aurora:{name:'云雾抹茶',spectrum:{start:'#b4f475',mid:'#82dd2d',high:'#4f8f1c',end:'#234c0e'},latency:{excellent:'#82dd2d',good:'#68bb1e',moderate:'#4f8f1c',elevated:'#386c14',critical:'#234c0e'},loss:{zero:'#82dd2d',loss:'#dce5da'},metric:{cpu:'#82dd2d',memory:'#82dd2d',disk:'#82dd2d',load:'#82dd2d',swap:'#82dd2d',speedIdle:'#82dd2d',speedLow:'#68bb1e',speedHigh:'#4f8f1c',speedMax:'#234c0e',trafficUp:'#82dd2d',trafficDown:'#4f8f1c'}}
 };
 const BG_PRESETS={aurora:['#4f8ff7','#9b6ff2','#2fd4c4','#f78fb8'],sunset:['#f97316','#ec4899','#8b5cf6','#facc15'],ocean:['#0ea5e9','#2563eb','#14b8a6','#67e8f9'],forest:['#22c55e','#84cc16','#0d9488','#a3e635'],mono:['#94a3b8','#cbd5e1','#64748b','#e2e8f0']};
-const DEFAULTS={material:'standard',appearance:'auto',bgMode:'preset',bgPreset:'aurora',bgColor1:'#4f8ff7',bgColor2:'#9b6ff2',bgSolid:false,bgUrl:'',bgBlur:0,bgMask:18,bgSat:100,colorScheme:'classic',customScheme:null,customBase:'classic',view:'card',latencyMode:'triple',showRemaining:true,showPrice:true,showExpire:true,tagDisplay:'off',allowVisitorAsset:true,lineNames:{},lineChoice:{}};
+const DEFAULTS={material:'standard',appearance:'auto',bgMode:'preset',bgPreset:'aurora',bgColor1:'#4f8ff7',bgColor2:'#9b6ff2',bgSolid:false,bgUrl:'',bgBlur:6,bgMask:18,bgSat:110,textInk:'',textMut:'',textWeak:'',textTone:0,colorScheme:'classic',customScheme:null,customBase:'classic',view:'card',latencyMode:'triple',showRemaining:true,showPrice:true,showExpire:true,tagDisplay:'off',allowVisitorAsset:true,lineNames:{},lineChoice:{}};
 let S={config:null,servers:[],stats:null,regionStats:{},sys:{},settings:clone(DEFAULTS),serverSettings:null,route:{page:'home'},detail:null,history:[],paused:false,wsState:'off',lastData:null,error:null,loading:true,
  speedHist:[],filter:{continent:'全部',country:'',status:'all',q:'',tag:'',sort:'default',sortDir:1},asset:{cur:'CNY',sort:'expire',mask:false},detailTab:'load',range:'24',pingHidden:{},smooth:false,connect:true};
 const isAdmin=()=>!!(S.config&&S.config.authorization);
@@ -65,25 +65,36 @@ function hexLerp(a,b,t){const pa=[1,3,5].map(i=>parseInt(a.slice(i,i+2),16)),pb=
 function spectrumColor(pos){const c=scheme().spectrum;if(pos<=.15)return c.start;if(pos<=.5)return hexLerp(c.start,c.mid,(pos-.15)/.35);if(pos<=.8)return hexLerp(c.mid,c.high,(pos-.5)/.3);return hexLerp(c.high,c.end,(pos-.8)/.2)}
 function speedColor(b){const m=scheme().metric;if(b<1024)return m.speedIdle;if(b<1048576)return m.speedLow;if(b<1073741824)return m.speedHigh;return m.speedMax}
 /* ---------- 外观应用 ---------- */
+function isDark(st){let dark=st.appearance==='dark'||(st.appearance==='auto'&&((S.config&&S.config.preferred_theme==='dark')||(!S.config||S.config.preferred_theme==='auto')&&matchMedia('(prefers-color-scheme: dark)').matches));
+ if(st.appearance==='auto'&&S.config&&S.config.preferred_theme==='light')dark=false;return dark}
+const TEXT_DEFAULTS={light:{textInk:'#14202e',textMut:'#52657a',textWeak:'#7d90a5'},dark:{textInk:'#edf4fb',textMut:'#a7b8c9',textWeak:'#8499ae'}};
+function toneColor(hex,tone){if(!/^#[0-9a-f]{6}$/i.test(hex||''))return hex;const t=clamp(num(tone),-50,50)/100;
+ return t>0?hexLerp(hex,'#ffffff',t):t<0?hexLerp(hex,'#000000',-t):hex}
+function textColor(st,key){const base=/^#[0-9a-f]{6}$/i.test(st[key]||'')?st[key]:TEXT_DEFAULTS[isDark(st)?'dark':'light'][key];
+ return toneColor(base,st.textTone)}
 function applyAppearance(){const st=S.settings;document.documentElement.dataset.material=st.material==='light'?'light':st.material==='deep'?'deep':'standard';
- let dark=st.appearance==='dark'||(st.appearance==='auto'&&((S.config&&S.config.preferred_theme==='dark')||(!S.config||S.config.preferred_theme==='auto')&&matchMedia('(prefers-color-scheme: dark)').matches));
- if(st.appearance==='auto'&&S.config&&S.config.preferred_theme==='light')dark=false;
+ const dark=isDark(st);
  document.documentElement.dataset.theme=dark?'dark':'light';
+ const rootStyle=document.documentElement.style;
+ rootStyle.setProperty('--ink',textColor(st,'textInk'));
+ rootStyle.setProperty('--mut',textColor(st,'textMut'));
+ rootStyle.setProperty('--weak',textColor(st,'textWeak'));
  document.documentElement.style.setProperty('--blur',st.material==='light'?'10px':st.material==='deep'?'34px':'24px');
  document.documentElement.style.setProperty('--accent',st.colorScheme==='eva'?'#7c3aed':'#2563eb');
  const bg=$('#bg'),img=$('#bgImg');img.style.display='none';
  $$('#bg .blob').forEach(b=>b.style.display='');
- if(st.bgMode==='image'&&st.bgUrl){img.style.display='block';img.style.backgroundImage=`url("${st.bgUrl.replace(/"/g,'')}")`;img.style.filter=`blur(${st.bgBlur}px) saturate(${st.bgSat}%)`;$$('#bg .blob').forEach(b=>b.style.display='none')}
+ if(st.bgMode==='image'&&st.bgUrl){img.style.display='block';img.style.backgroundImage=`url("${st.bgUrl.replace(/"/g,'')}")`;img.style.filter='';$$('#bg .blob').forEach(b=>b.style.display='none')}
  else if(st.bgMode==='color'){const cols=st.bgSolid?[st.bgColor1,st.bgColor1,st.bgColor1,st.bgColor1]:[st.bgColor1,st.bgColor2,st.bgColor1,st.bgColor2];
   $$('#bg .blob').forEach((b,i)=>b.style.background=cols[i]);bg.style.background=st.bgSolid?st.bgColor1:`linear-gradient(135deg,${st.bgColor1},${st.bgColor2})`}
  else{const cols=BG_PRESETS[st.bgPreset]||BG_PRESETS.aurora;$$('#bg .blob').forEach((b,i)=>b.style.background=cols[i]);bg.style.background=''}
- $('#bg').style.filter=`saturate(${st.bgSat}%)`;
+ $('#bg').style.filter=`blur(${clamp(num(st.bgBlur),0,30)}px) saturate(${clamp(num(st.bgSat),40,180)}%)`;
  $('#bgMask').style.opacity=clamp(st.bgMask,0,80)/100*2.2;
  const title=(S.config&&String(S.config.site_title||'').trim())||'CF-Server-Monitor';document.title=title}
 function flagImg(code,size){if(!code)return'';return`<img class="flag" src="/flags/${esc(code.toLowerCase())}.svg" alt="${esc(code)}" loading="lazy" onerror="this.style.display='none'">`}
-function segBar(frac,segments=18){let h='<div class="segs">';const lit=Math.round(clamp(frac,0,1)*segments);
+function segBar(frac,segments=18,litOverride){let h='<div class="segs">';const lit=litOverride!=null?litOverride:Math.round(clamp(frac,0,1)*segments);
  for(let i=0;i<segments;i++)h+=`<i style="${i<lit?`background:${spectrumColor((i+.5)/segments)}`:''}"></i>`;return h+'</div>'}
-function latBar(ms,loss,segments=18){let h='<div class="segs">';const col=latColor(ms);const lossSeg=loss==null?0:Math.round(clamp(loss,0,100)/100*segments);
+function latTipText(name,ms,loss){return ms==null?`${name} · 超时 · 丢包 100%`:`${name} · ${Math.round(ms)} ms${loss!=null?` · 丢包 ${loss}%`:''}`}
+function latBar(ms,loss,segments=18,tip){let h=tip?`<div class="segs lat-segs" data-lat-tip="${esc(tip)}" aria-label="${esc(tip)}">`:'<div class="segs">';const col=latColor(ms);const lossSeg=loss==null?0:Math.round(clamp(loss,0,100)/100*segments);
  for(let i=0;i<segments;i++){const isLoss=i>=segments-lossSeg||ms==null;
   h+=`<i style="background:${isLoss?`repeating-linear-gradient(45deg,${scheme().loss.loss} 0 3px,transparent 3px 6px)`:col}"></i>`}return h+'</div>'}
 function metricBar(label,value,color,text){const hot=value>=85;return`<div class="metric"><div class="mlab"><span>${label}</span><b style="${hot?'color:#dc2626':''}">${text}</b></div><div class="bar"><i style="width:${clamp(value,0,100)}%;background:${hot?scheme().latency.critical:color}"></i></div></div>`}
@@ -95,10 +106,31 @@ function chosenLines(s){const avail=LINES.filter(l=>pingVal(s,l)!==undefined);
 function latencyBlock(s){const lines=chosenLines(s);if(!lines.length)return'';
  let h=`<div><div class="lat-head">延迟 · ${S.settings.latencyMode==='triple'?'三线路并列':'单线路'}</div>`;
  lines.forEach((line,idx)=>{const ms=pingVal(s,line),loss=lossVal(s,line);
-  h+=`<div class="lat-row"><button class="lat-name" data-line-btn="${s.id}|${idx}" title="点击切换线路">${esc(lineName(s,line))}<span class="car">▾</span></button>${latBar(ms,loss)}<div class="lat-val" style="color:${latColor(ms)}">${ms==null?'超时':Math.round(ms)+' ms'}${loss!=null?` <small style="color:${loss>0?scheme().loss.loss:scheme().loss.zero}">${loss}%</small>`:''}</div></div>`});
+  h+=`<div class="lat-row"><button class="lat-name" data-line-btn="${s.id}|${idx}" title="点击切换线路">${esc(lineName(s,line))}<span class="car">▾</span></button>${latBar(ms,loss,18,latTipText(lineName(s,line),ms,loss))}<div class="lat-val" style="color:${latColor(ms)}">${ms==null?'超时':Math.round(ms)+' ms'}${loss!=null?` <small style="color:${loss>0?scheme().loss.loss:scheme().loss.zero}">${loss}%</small>`:''}</div></div>`});
  return h+'</div>'}
+/* 延迟条悬停浮层：委托监听 + rAF 跟随；触屏不触发，点按不跳转 */
+let latTipEl=null,latTipRaf=0,latTipX=0,latTipY=0;
+function hideLatTip(){if(latTipEl)latTipEl.classList.remove('show')}
+function placeLatTip(){latTipRaf=0;if(!latTipEl||!latTipEl.classList.contains('show'))return;
+ const w=latTipEl.offsetWidth,h=latTipEl.offsetHeight;
+ latTipEl.style.left=clamp(latTipX,w/2+8,Math.max(w/2+8,innerWidth-w/2-8))+'px';
+ latTipEl.style.top=latTipY+'px';latTipEl.classList.toggle('below',latTipY-h-14<0)}
+function queueLatTip(e){latTipX=e.clientX;latTipY=e.clientY;if(!latTipRaf)latTipRaf=requestAnimationFrame(placeLatTip)}
+document.addEventListener('pointerover',e=>{if(e.pointerType==='touch')return;
+ const bar=e.target.closest&&e.target.closest('[data-lat-tip]');if(!bar)return;
+ if(!latTipEl){latTipEl=document.createElement('div');latTipEl.className='lat-tip';latTipEl.setAttribute('role','tooltip');document.body.appendChild(latTipEl)}
+ latTipEl.textContent=bar.dataset.latTip;latTipEl.classList.add('show');queueLatTip(e)});
+document.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||!latTipEl||!latTipEl.classList.contains('show'))return;
+ const bar=e.target.closest&&e.target.closest('[data-lat-tip]');
+ if(!bar){hideLatTip();return}
+ if(latTipEl.textContent!==bar.dataset.latTip)latTipEl.textContent=bar.dataset.latTip;
+ queueLatTip(e)});
+document.addEventListener('pointerout',e=>{const bar=e.target.closest&&e.target.closest('[data-lat-tip]');
+ if(bar&&!(e.relatedTarget&&bar.contains(e.relatedTarget)))hideLatTip()});
+document.addEventListener('pointerdown',hideLatTip);
+addEventListener('scroll',hideLatTip,{passive:true,capture:true});
 function trafficBlock(s){if(S.sys.show_tf===false)return'';const limit=parseLimit(s.traffic_limit),used=trafficUsed(s);
- if(!limit)return`<div><div class="tf-line"><span>剩余流量 不限</span><span>${fmtBytes(used)} 已用</span></div>${segBar(1)}<div class="tf-sub">本月 ↓ ${fmtBytes(s.net_rx_monthly)} · ↑ ${fmtBytes(s.net_tx_monthly)}${s.reset_day?` · ${s.reset_day} 日重置`:''}</div></div>`;
+ if(!limit)return`<div><div class="tf-line"><span>剩余流量 不限</span><span>${fmtBytes(used)} 已用</span></div>${segBar(0,18,used>0?clamp(1+Math.floor(Math.log10(used/1073741824+1)),1,3):0)}<div class="tf-sub">本月 ↓ ${fmtBytes(s.net_rx_monthly)} · ↑ ${fmtBytes(s.net_tx_monthly)}${s.reset_day?` · ${s.reset_day} 日重置`:''}</div></div>`;
  const frac=used/limit,remain=Math.max(0,limit-used);
  const left=S.settings.showRemaining?`剩余流量 ${fmtBytes(remain)}`:`已用流量 ${fmtBytes(used)}`;
  return`<div><div class="tf-line"><span>${left}</span><span>${fmtBytes(used)} / ${fmtBytes(limit)}</span></div>${segBar(frac)}<div class="tf-sub">本月 ↓ ${fmtBytes(s.net_rx_monthly)} · ↑ ${fmtBytes(s.net_tx_monthly)}${s.reset_day?` · ${s.reset_day} 日重置`:''}</div></div>`}
@@ -123,7 +155,7 @@ function compactHtml(s){const st=statusOf(s),lines=chosenLines(s),line=lines[0];
  <div>CPU <b>${num(s.cpu).toFixed(0)}%</b></div><div>内存 <b>${pct(num(s.ram_used),num(s.ram_total)).toFixed(0)}%</b></div>
  <div style="color:${speedColor(num(s.net_in_speed)+num(s.net_out_speed))}">↓${fmtRate(s.net_in_speed)} ↑${fmtRate(s.net_out_speed)}</div>
  <div>${parseLimit(s.traffic_limit)?'剩余 '+fmtBytes(Math.max(0,parseLimit(s.traffic_limit)-trafficUsed(s))):'不限流量'}</div>
- <div>${line?`<button class="lat-name" data-line-btn="${s.id}|0">${esc(lineName(s,line))}<span class="car">▾</span></button> <b style="color:${latColor(pingVal(s,line))}">${pingVal(s,line)==null?'超时':Math.round(pingVal(s,line))+' ms'}</b>`:''}</div></div>`}
+ <div class="crow-lat">${line?`<div class="crow-lat-top"><button class="lat-name" data-line-btn="${s.id}|0">${esc(lineName(s,line))}<span class="car">▾</span></button><b style="color:${latColor(pingVal(s,line))}">${pingVal(s,line)==null?'超时':Math.round(pingVal(s,line))+' ms'}</b></div>${latBar(pingVal(s,line),lossVal(s,line),18,latTipText(lineName(s,line),pingVal(s,line),lossVal(s,line)))}`:''}</div></div>`}
 /* ---------- 资产 ---------- */
 const RATES={CNY:1,USD:0.14,EUR:0.13};const CURSYM={CNY:'¥',USD:'$',EUR:'€'};
 function toCNY(s){const p=parseFloat(s.price);if(!(p>0))return 0;const cur=s.currency||'¥';
@@ -357,9 +389,9 @@ function chartHtml(id,o){const W=o.w||520,H=o.h||150,lines=o.lines;
  const paths=lines.map(l=>({...l,...linePath(l.pts,W,H,max,min)}));
  const t0=Math.min(...paths.map(p=>p.t0)),t1=Math.max(...paths.map(p=>p.t1)),spanH=(t1-t0)/36e5;
  const yTicks=[0,.25,.5,.75,1].map(f=>{const v=min+(max-min)*f,y=H-CH.b-f*(H-CH.t-CH.b);
-  return`<line x1="${CH.l}" x2="${W-CH.r}" y1="${y}" y2="${y}" stroke="var(--track)"/><text x="${CH.l-5}" y="${y+3}" text-anchor="end" font-size="10" fill="var(--mut)">${fmtAxis(v,o.unit,max-min)}</text>`}).join('');
+  return`<line x1="${CH.l}" x2="${W-CH.r}" y1="${y}" y2="${y}" stroke="var(--track)"/><text x="${CH.l-5}" y="${y+3}" text-anchor="end" font-size="10" fill="var(--weak)">${fmtAxis(v,o.unit,max-min)}</text>`}).join('');
  const xTicks=[0,.2,.4,.6,.8,1].map(f=>{const x=CH.l+f*(W-CH.l-CH.r);
-  return`<text x="${x}" y="${H-7}" text-anchor="${f===0?'start':f===1?'end':'middle'}" font-size="10" fill="var(--mut)">${fmtTick(t0+(t1-t0)*f,spanH)}</text>`}).join('');
+  return`<text x="${x}" y="${H-7}" text-anchor="${f===0?'start':f===1?'end':'middle'}" font-size="10" fill="var(--weak)">${fmtTick(t0+(t1-t0)*f,spanH)}</text>`}).join('');
  return`<div class="chart" data-chart="${id}"><div class="chart-head"><span class="chart-title">${o.icon?`<i class="cicon" style="color:${o.iconColor||'var(--accent)'}">${o.icon}</i>`:''}${o.title}</span>
  <span class="chart-cur"><b>${o.big||''}</b>${o.sub?`<small>${o.sub}</small>`:''}</span></div>
  <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" data-svg="${id}">${yTicks}${xTicks}
@@ -428,14 +460,17 @@ async function saveSettings(silent){if(isAdmin()){try{const r=await api('/api/th
 function segHtml(name,opts,val){return`<div class="seg">${opts.map(([v,t])=>`<button data-set="${name}" data-val="${v}" class="${val===v?'on':''}">${t}</button>`).join('')}</div>`}
 function switchHtml(name,val){return`<button class="switch ${val?'on':''}" data-switch="${name}" role="switch" aria-checked="${!!val}"><i></i></button>`}
 function pickHtml(path,label,val){return`<div class="pick"><span>${label}</span><span class="sw" style="background:${val}"><input type="color" data-pick="${path}" value="${val}"></span><input class="hex" data-hex="${path}" value="${val}"></div>`}
+function rangeText(name,v){if(name==='bgBlur')return v+'px';if(name==='textTone')return v>0?'+'+v+' 更浅':v<0?v+' 更深':'0';
+ return v+'%'}
+function rangeHtml(name,label,min,max,val){return`<div class="set-row"><div>${label}</div><span class="range-wrap"><input type="range" min="${min}" max="${max}" value="${val}" data-range="${name}"><span class="range-val">${rangeText(name,val)}</span></span></div>`}
 function openSettings(){const snapshot=clone(S.settings);let draft=S.settings;
  const draw=()=>{const sc=draft.colorScheme==='custom'&&draft.customScheme?draft.customScheme:PRESETS[draft.colorScheme]||PRESETS.classic;
  $('#drawerRoot').innerHTML=`<div class="scrim" id="scrim"></div><aside class="drawer" role="dialog" aria-label="主题设置">
  <div class="row"><h2>主题设置</h2><span class="spacer"></span><button class="pill" id="drawerClose">关闭</button></div>
- <p style="color:var(--mut);font-size:13px">${isAdmin()?'管理员：保存后写入 theme_options，对所有访客生效。':'访客：保存只存本机浏览器。'}</p>
+ <p style="color:var(--mut);font-size:13px">${isAdmin()?'管理员：保存后对所有访客生效。':'访客：只保存在这台设备的浏览器里。'}</p>
  <h3>外观</h3>
  <div class="set-row"><div>材质<div class="d">轻透 / 标准 / 深邃（深色）毛玻璃</div></div>${segHtml('material',[['light','轻透'],['standard','标准'],['deep','深邃']],draft.material)}</div>
- <div class="set-row"><div>明暗<div class="d">自动跟随后台 preferred_theme / 系统</div></div>${segHtml('appearance',[['auto','自动'],['light','浅色'],['dark','深色']],draft.appearance)}</div>
+ <div class="set-row"><div>明暗<div class="d">自动跟随后台 / 系统</div></div>${segHtml('appearance',[['auto','自动'],['light','浅色'],['dark','深色']],draft.appearance)}</div>
  <h3>配色方案</h3><div class="schemes">
  ${Object.entries(PRESETS).map(([id,p])=>`<button class="scheme ${draft.colorScheme===id?'on':''}" data-scheme="${id}"><b>${p.name}</b><span class="spec">${['start','mid','high','end'].map(k=>`<i style="background:${p.spectrum[k]}"></i>`).join('')}</span><span class="dots">${Object.values(p.latency).map(c=>`<i style="background:${c}"></i>`).join('')}</span></button>`).join('')}
  <button class="scheme ${draft.colorScheme==='custom'?'on':''}" data-scheme="custom"><b>自定义</b><span class="spec">${['start','mid','high','end'].map(k=>`<i style="background:${sc.spectrum[k]}"></i>`).join('')}</span><span class="dots">${Object.values(sc.latency).map(c=>`<i style="background:${c}"></i>`).join('')}</span></button></div>
@@ -447,21 +482,28 @@ function openSettings(){const snapshot=clone(S.settings);let draft=S.settings;
   ${pickHtml('loss.loss','丢包色',sc.loss.loss)}
   <button class="pill" id="customReset">恢复底稿原值</button></div>`:''}
  <h3>自定义背景</h3>
+ <p class="set-note">选一套流体配色、自己调颜色，或换成自己的图片。调整即时预览，点保存后生效。</p>
  <div class="set-row"><div>背景模式</div>${segHtml('bgMode',[['preset','预设流体'],['color','自定义颜色'],['image','图片']],draft.bgMode)}</div>
  ${draft.bgMode==='preset'?`<div class="set-row"><div>流体配色</div>${segHtml('bgPreset',Object.keys(BG_PRESETS).map(k=>[k,{aurora:'极光',sunset:'晚霞',ocean:'海洋',forest:'森林',mono:'灰调'}[k]]),draft.bgPreset)}</div>`:''}
  ${draft.bgMode==='color'?pickHtml('bgColor1','主色',draft.bgColor1)+pickHtml('bgColor2','辅色',draft.bgColor2)+`<div class="set-row"><div>纯色（只用主色）</div>${switchHtml('bgSolid',draft.bgSolid)}</div>`:''}
  ${draft.bgMode==='image'?`<input class="txt" id="bgUrl" placeholder="图片 URL（https://…）" value="${esc(draft.bgUrl.startsWith('data:')?'':draft.bgUrl)}">
   <div class="set-row"><div>本地上传<div class="d">转 dataURL 存入配置，注意体积，建议 &lt; 300KB</div></div><label class="pill">选择图片<input type="file" id="bgFile" accept="image/*" hidden></label></div>`:''}
- <div class="set-row"><div>背景模糊</div><input type="range" min="0" max="30" value="${draft.bgBlur}" data-range="bgBlur"></div>
- <div class="set-row"><div>遮罩浓度</div><input type="range" min="0" max="60" value="${draft.bgMask}" data-range="bgMask"></div>
- <div class="set-row"><div>饱和度</div><input type="range" min="40" max="180" value="${draft.bgSat}" data-range="bgSat"></div>
+ ${rangeHtml('bgBlur','背景模糊',0,30,draft.bgBlur)}
+ ${rangeHtml('bgMask','遮罩浓度',0,60,draft.bgMask)}
+ ${rangeHtml('bgSat','饱和度',40,180,draft.bgSat)}
+ <div class="set-row"><div>模糊 / 遮罩 / 饱和度<div class="d">默认 ${DEFAULTS.bgBlur}px · ${DEFAULTS.bgMask}% · ${DEFAULTS.bgSat}%</div></div><button class="pill sm" id="bgFxReset">恢复默认</button></div>
+ <h3>字体颜色</h3>
+ <p class="set-note">换了背景图后文字看不清时在这里调。不改颜色就跟随明暗自动适配；拖「文字明暗」可把所有文字整体变深或变浅。</p>
+ ${[['textInk','主文字色'],['textMut','次级文字色'],['textWeak','弱文字色']].map(([k,t])=>pickHtml(k,t+(/^#[0-9a-f]{6}$/i.test(draft[k]||'')?'':' · 自动'),textColor(draft,k))).join('')}
+ ${rangeHtml('textTone','文字明暗',-50,50,draft.textTone||0)}
+ <div class="set-row"><div>字体颜色<div class="d">恢复跟随明暗自动适配</div></div><button class="pill sm" id="textReset">恢复默认</button></div>
  <h3>显示</h3>
  <div class="set-row"><div>默认视图</div>${segHtml('view',[['card','卡片'],['compact','紧凑列表']],draft.view)}</div>
  <div class="set-row"><div>延迟显示</div>${segHtml('latencyMode',[['triple','三线路并列'],['single','单线路']],draft.latencyMode)}</div>
  <div class="set-row"><div>剩余流量<div class="d">关则显示已用流量</div></div>${switchHtml('showRemaining',draft.showRemaining)}</div>
  <div class="set-row"><div>价格 / 到期</div><span class="row">${switchHtml('showPrice',draft.showPrice)}${switchHtml('showExpire',draft.showExpire)}</span></div>
  <div class="set-row"><div>标签显示<div class="d">默认不显示</div></div>${segHtml('tagDisplay',[['off','不显示'],['card','仅卡片'],['all','全部显示']],draft.tagDisplay)}</div>
- ${isAdmin()?`<div class="set-row"><div>允许访客查看资产<div class="d">关则访客资产卡锁定（界面隐藏；真正保密请关后台 show_price）</div></div>${switchHtml('allowVisitorAsset',draft.allowVisitorAsset)}</div>`:''}
+ ${isAdmin()?`<div class="set-row"><div>允许访客查看资产<div class="d">关则访客资产卡锁定（只是界面隐藏；真正保密请在后台关掉价格显示）</div></div>${switchHtml('allowVisitorAsset',draft.allowVisitorAsset)}</div>`:''}
  <div class="drawer-foot"><button class="pill" id="setDefault">恢复默认</button><span class="spacer"></span>
  <button class="pill" id="setCancel">取消</button><button class="pill primary" id="setSave">保存</button></div></aside>`;
  bind()};
@@ -477,7 +519,11 @@ function openSettings(){const snapshot=clone(S.settings);let draft=S.settings;
   $$('[data-pick]').forEach(inp=>inp.oninput=()=>{setPath(draft,inp.dataset.pick,inp.value);applyDraft();
    const hex=inp.closest('.pick').querySelector('.hex');if(hex)hex.value=inp.value;inp.closest('.sw').style.background=inp.value});
   $$('[data-hex]').forEach(inp=>inp.onchange=()=>{if(/^#[0-9a-f]{6}$/i.test(inp.value)){setPath(draft,inp.dataset.hex,inp.value);applyDraft();draw()}});
-  $$('[data-range]').forEach(inp=>inp.oninput=()=>{draft[inp.dataset.range]=+inp.value;applyDraft()});
+  $$('[data-range]').forEach(inp=>inp.oninput=()=>{draft[inp.dataset.range]=+inp.value;
+   const v=inp.closest('.range-wrap')&&inp.closest('.range-wrap').querySelector('.range-val');
+   if(v)v.textContent=rangeText(inp.dataset.range,+inp.value);applyDraft()});
+  const bfr=$('#bgFxReset');if(bfr)bfr.onclick=()=>{draft.bgBlur=DEFAULTS.bgBlur;draft.bgMask=DEFAULTS.bgMask;draft.bgSat=DEFAULTS.bgSat;applyDraft();draw()};
+  const tr=$('#textReset');if(tr)tr.onclick=()=>{draft.textInk='';draft.textMut='';draft.textWeak='';draft.textTone=0;applyDraft();draw()};
   const bu=$('#bgUrl');if(bu)bu.onchange=()=>{draft.bgUrl=bu.value.trim();applyDraft()};
   const bf=$('#bgFile');if(bf)bf.onchange=()=>{const f=bf.files[0];if(!f)return;
    if(f.size>600*1024)toast('图片较大，存入 theme_options 可能超限，建议压缩到 300KB 内',true);
@@ -487,7 +533,7 @@ function openSettings(){const snapshot=clone(S.settings);let draft=S.settings;
   $('#setCancel').onclick=()=>{S.settings=snapshot;applyAppearance();render();close()};
   $('#setSave').onclick=async()=>{S.settings=draft;if(await saveSettings())close()}};
  draw()}
-function setPath(obj,path,val){if(path.startsWith('bgColor')){obj[path]=val;return}
+function setPath(obj,path,val){if(!path.includes('.')){obj[path]=val;return}
  if(!obj.customScheme)obj.customScheme=clone(PRESETS[obj.customBase||'classic']);
  const[a,b]=path.split('.');obj.customScheme[a][b]=val}
 /* ---------- 数据 / WS ---------- */
