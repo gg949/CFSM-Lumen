@@ -50,7 +50,8 @@
 - 排序：默认 / CPU / 延迟 / 到期 / 实时网速 / 累积流量，再点同项翻转方向（文案仅名称+箭头）
 - 卡片：旗帜在名称前、固定两行 meta、指标条（≥85% 转红）、剩余流量同行 + 18 段光谱条、延迟三线路并列（可切单线路）、点线路名切换（管理员可改每台机器线路名，访客可见不可改）、延迟满格分段状态条 + 丢包斜纹、紧凑列表
 - 配色：经典标准 / EVA 初号机 / 命运石之门 / 云雾抹茶（CFSM-SAO 原值，四组独立颜色）+ 自定义 15 取色器
-- 自定义背景：预设流体 / 自定义双色或纯色 / 图片 URL / 本地上传（dataURL），模糊/遮罩/饱和滑杆
+- 自定义背景：预设流体（极光 / 晚霞 / 海洋 / 森林 / 灰调）/ 自定义双色或纯色 / 图片 URL / 本地上传（dataURL）；模糊/遮罩/饱和滑杆带数值与恢复默认（6px · 18% · 110%）
+- 字体颜色：主 / 次级 / 弱文字色取色器 + 文字明暗滑杆（整体变深/变浅），带恢复默认；不改跟随明暗自动适配，换背景图后文字看不清时调
 - 详情页 `/#/server/:id`：系统/资源/网络三列、负载|Ping 双页、实时–7 天范围、3×2 图表、Ping 多线图（8 槽）、悬停十字 tooltip
 - 资产详情：剩余价值/月均/到期汇总、CNY/USD/EUR、防窥打码；管理员可关访客可见
 - 标签三档：不显示（默认）/ 仅卡片 / 全部显示
@@ -68,7 +69,9 @@
   "bgMode": "preset|color|image", "bgPreset": "aurora|sunset|ocean|forest|mono",
   "bgColor1": "#4f8ff7", "bgColor2": "#9b6ff2", "bgSolid": false,
   "bgUrl": "https://… 或 dataURL（上传图注意体积）",
-  "bgBlur": 0, "bgMask": 18, "bgSat": 100,
+  "bgBlur": 6, "bgMask": 18, "bgSat": 110,   // 背景模糊/遮罩/饱和，默认 6/18/110
+  "textInk": "", "textMut": "", "textWeak": "",  // 主/次级/弱文字色，空=跟随明暗
+  "textTone": 0,                            // 文字明暗 -50(更深)..50(更浅)，0=原样
   "colorScheme": "classic|eva|divergence|aurora|custom",
   "customBase": "classic",
   "customScheme": { "spectrum": {"start","mid","high","end"},
