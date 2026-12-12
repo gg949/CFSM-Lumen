@@ -203,3 +203,18 @@ img.flag{width:22px;height:16px;border-radius:3px;object-fit:cover;flex:0 0 auto
 .range-val{min-width:52px;text-align:right;font-variant-numeric:tabular-nums;color:var(--mut);font-size:13px;white-space:nowrap}
 .tf-sub,.lat-head,.set-row .d,.count,.foot,.menu .mh,.chart-cur small,.tgl small{color:var(--weak)}
 .drawer .pill.sm{height:32px;padding:0 14px;font-size:13px}
+/* v1.0.4 SAO latency layout + bg swatches */
+.lat-block{display:flex;flex-direction:column;gap:9px;margin-top:10px}
+.lat-top{display:grid;grid-template-columns:1fr auto 1fr;align-items:baseline;gap:8px}
+.lat-ms{text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+.lat-loss{text-align:right;font-variant-numeric:tabular-nums}
+.lat-item .segs{margin-top:4px}
+.lat-segs i{transition:filter .1s,transform .1s}
+.lat-segs i:hover{filter:brightness(1.25);transform:scaleY(1.5)}
+.crow-lat .lat-block{margin-top:0;min-width:170px}
+.bg-swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:10px 0}
+.bg-sw{background:var(--panel);border:2px solid transparent;border-radius:14px;padding:6px 4px;cursor:pointer;color:var(--ink);font-size:12px}
+.bg-sw i{display:block;height:44px;border-radius:9px;margin-bottom:5px}
+.bg-sw.on{border-color:var(--accent)}
+.bg-preview{height:74px;border-radius:16px;margin:4px 0 12px;display:flex;align-items:flex-end;padding:10px}
+.bg-preview span{background:rgba(20,32,46,.55);color:#fff;padding:3px 10px;border-radius:999px;font-size:12px}

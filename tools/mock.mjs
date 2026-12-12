@@ -1,3 +1,5 @@
+const pingWindow=o=>Array.from({length:20},(_,k)=>({ts:Math.floor(Date.now()/1000)-(19-k)*360,ct:(o.ping_ct??30)+k,cu:(o.ping_cu??40)+k,cm:(o.ping_cm??50)+k,bd:(o.ping_bd??60)+k}));
+const lossWindow=o=>Array.from({length:20},(_,k)=>({ts:Math.floor(Date.now()/1000)-(19-k)*360,ct:0,cu:0,cm:k===19?2.5:0,bd:0}));
 // 本地 mock API：按 theme-develop.md 字段造 12 台示例数据，静态托管 dist/
 import http from 'node:http';import fs from 'node:fs';import path from 'node:path';
 const root=new URL('../dist/',import.meta.url).pathname;
@@ -12,7 +14,7 @@ const base=(i,o)=>({id:'srv-'+i,name:'Node-'+i,server_group:'',tags:'',price:'30
  disk:{read_bps:4096,write_bps:2048,read_iops:12,write_iops:8,await_ms:1.5,util:3.2},
  cpu_cores:4,cpu_info:'AMD EPYC 7K62',gpu_info:'[]',arch:'x86_64',os:'Debian 13',kernel_version:'6.12.0',region:'HK',
  ip_v4:'1',ip_v6:'1',boot_time:String(now-40*864e5),last_updated:now,timestamp:now,is_online:true,
- ping:[],loss:[],...o});
+ ping:pingWindow(o),loss:lossWindow(o),...o});
 const servers=[
  base(1,{name:'HK-01 香港入口',tags:'主力,NAT切片'}),
  base(2,{traffic_limit:'50',net_rx_monthly:2e9,net_tx_monthly:8e8,name:'JP-01 东京节点',region:'JP',os:'Ubuntu 24.04',price:'150',billing_cycle:'year',expire_date:'2027-01-15',tags:'落地'}),

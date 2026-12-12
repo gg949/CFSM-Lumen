@@ -16,8 +16,9 @@ const PRESETS={
  divergence:{name:'命运石之门',spectrum:{start:'#facc15',mid:'#ff7700',high:'#ea580c',end:'#991b1b'},latency:{excellent:'#ff7700',good:'#ea580c',moderate:'#c2410c',elevated:'#9a3412',critical:'#dc2626'},loss:{zero:'#ff7700',loss:'#facc15'},metric:{cpu:'#ff7700',memory:'#ff7700',disk:'#ff7700',load:'#ff7700',swap:'#ff7700',speedIdle:'#ff7700',speedLow:'#ea580c',speedHigh:'#c2410c',speedMax:'#dc2626',trafficUp:'#ff7700',trafficDown:'#facc15'}},
  aurora:{name:'云雾抹茶',spectrum:{start:'#b4f475',mid:'#82dd2d',high:'#4f8f1c',end:'#234c0e'},latency:{excellent:'#82dd2d',good:'#68bb1e',moderate:'#4f8f1c',elevated:'#386c14',critical:'#234c0e'},loss:{zero:'#82dd2d',loss:'#dce5da'},metric:{cpu:'#82dd2d',memory:'#82dd2d',disk:'#82dd2d',load:'#82dd2d',swap:'#82dd2d',speedIdle:'#82dd2d',speedLow:'#68bb1e',speedHigh:'#4f8f1c',speedMax:'#234c0e',trafficUp:'#82dd2d',trafficDown:'#4f8f1c'}}
 };
-const BG_PRESETS={aurora:['#4f8ff7','#9b6ff2','#2fd4c4','#f78fb8'],sunset:['#f97316','#ec4899','#8b5cf6','#facc15'],ocean:['#0ea5e9','#2563eb','#14b8a6','#67e8f9'],forest:['#22c55e','#84cc16','#0d9488','#a3e635'],mono:['#94a3b8','#cbd5e1','#64748b','#e2e8f0']};
-const DEFAULTS={material:'standard',appearance:'auto',bgMode:'preset',bgPreset:'aurora',bgColor1:'#4f8ff7',bgColor2:'#9b6ff2',bgSolid:false,bgUrl:'',bgBlur:6,bgMask:18,bgSat:110,textInk:'',textMut:'',textWeak:'',textTone:0,colorScheme:'classic',customScheme:null,customBase:'classic',view:'card',latencyMode:'triple',showRemaining:true,showPrice:true,showExpire:true,tagDisplay:'off',allowVisitorAsset:true,lineNames:{},lineChoice:{}};
+const BG_PRESETS={aurora:{name:'澄蓝紫',cols:['#38bdf8','#818cf8','#e879f9','#5eead4']},mint:{name:'薄荷青柠',cols:['#34d399','#a3e635','#facc15','#2dd4bf']},peach:{name:'日落桃粉',cols:['#fb923c','#f472b6','#fda4af','#fde68a']},abyss:{name:'深海夜幕',cols:['#1d4ed8','#4338ca','#0f766e','#6d28d9']},mist:{name:'雾灰极简',cols:['#e2e8f0','#cbd5e1','#f8fafc','#94a3b8']}};
+const BG_ALIAS={sunset:'mint',ocean:'peach',forest:'abyss',mono:'mist'};const bgPresetOf=st=>BG_PRESETS[st.bgPreset]||BG_PRESETS[BG_ALIAS[st.bgPreset]]||BG_PRESETS.aurora;
+const DEFAULTS={material:'standard',appearance:'auto',bgMode:'preset',bgPreset:'aurora',bgColor1:'#4f8ff7',bgColor2:'#9b6ff2',bgSolid:false,bgUrl:'',bgBlur:6,bgMask:18,bgSat:110,textInk:'',textMut:'',textWeak:'',textTone:0,textToneInk:0,textToneMut:0,textToneWeak:0,colorScheme:'classic',customScheme:null,customBase:'classic',view:'card',latencyMode:'triple',showRemaining:true,showPrice:true,showExpire:true,tagDisplay:'off',allowVisitorAsset:true,lineNames:{},lineChoice:{}};
 let S={config:null,servers:[],stats:null,regionStats:{},sys:{},settings:clone(DEFAULTS),serverSettings:null,route:{page:'home'},detail:null,history:[],paused:false,wsState:'off',lastData:null,error:null,loading:true,
  speedHist:[],filter:{continent:'全部',country:'',status:'all',q:'',tag:'',sort:'default',sortDir:1},asset:{cur:'CNY',sort:'expire',mask:false},detailTab:'load',range:'24',pingHidden:{},smooth:false,connect:true};
 const isAdmin=()=>!!(S.config&&S.config.authorization);
@@ -71,7 +72,7 @@ const TEXT_DEFAULTS={light:{textInk:'#14202e',textMut:'#52657a',textWeak:'#7d90a
 function toneColor(hex,tone){if(!/^#[0-9a-f]{6}$/i.test(hex||''))return hex;const t=clamp(num(tone),-50,50)/100;
  return t>0?hexLerp(hex,'#ffffff',t):t<0?hexLerp(hex,'#000000',-t):hex}
 function textColor(st,key){const base=/^#[0-9a-f]{6}$/i.test(st[key]||'')?st[key]:TEXT_DEFAULTS[isDark(st)?'dark':'light'][key];
- return toneColor(base,st.textTone)}
+ const tk='textTone'+key.slice(4);return toneColor(base,st[tk]!=null&&st[tk]!==0?st[tk]:(st.textTone||0))}
 function applyAppearance(){const st=S.settings;document.documentElement.dataset.material=st.material==='light'?'light':st.material==='deep'?'deep':'standard';
  const dark=isDark(st);
  document.documentElement.dataset.theme=dark?'dark':'light';
@@ -86,7 +87,7 @@ function applyAppearance(){const st=S.settings;document.documentElement.dataset.
  if(st.bgMode==='image'&&st.bgUrl){img.style.display='block';img.style.backgroundImage=`url("${st.bgUrl.replace(/"/g,'')}")`;img.style.filter='';$$('#bg .blob').forEach(b=>b.style.display='none')}
  else if(st.bgMode==='color'){const cols=st.bgSolid?[st.bgColor1,st.bgColor1,st.bgColor1,st.bgColor1]:[st.bgColor1,st.bgColor2,st.bgColor1,st.bgColor2];
   $$('#bg .blob').forEach((b,i)=>b.style.background=cols[i]);bg.style.background=st.bgSolid?st.bgColor1:`linear-gradient(135deg,${st.bgColor1},${st.bgColor2})`}
- else{const cols=BG_PRESETS[st.bgPreset]||BG_PRESETS.aurora;$$('#bg .blob').forEach((b,i)=>b.style.background=cols[i]);bg.style.background=''}
+ else{const cols=bgPresetOf(st).cols;$$('#bg .blob').forEach((b,i)=>b.style.background=cols[i]);bg.style.background=''}
  $('#bg').style.filter=`blur(${clamp(num(st.bgBlur),0,30)}px) saturate(${clamp(num(st.bgSat),40,180)}%)`;
  $('#bgMask').style.opacity=clamp(st.bgMask,0,80)/100*2.2;
  const title=(S.config&&String(S.config.site_title||'').trim())||'CF-Server-Monitor';document.title=title}
@@ -94,20 +95,29 @@ function flagImg(code,size){if(!code)return'';return`<img class="flag" src="/fla
 function segBar(frac,segments=18,litOverride){let h='<div class="segs">';const lit=litOverride!=null?litOverride:Math.round(clamp(frac,0,1)*segments);
  for(let i=0;i<segments;i++)h+=`<i style="${i<lit?`background:${spectrumColor((i+.5)/segments)}`:''}"></i>`;return h+'</div>'}
 function latTipText(name,ms,loss){return ms==null?`${name} · 超时 · 丢包 100%`:`${name} · ${Math.round(ms)} ms${loss!=null?` · 丢包 ${loss}%`:''}`}
-function latBar(ms,loss,segments=18,tip){let h=tip?`<div class="segs lat-segs" data-lat-tip="${esc(tip)}" aria-label="${esc(tip)}">`:'<div class="segs">';const col=latColor(ms);const lossSeg=loss==null?0:Math.round(clamp(loss,0,100)/100*segments);
- for(let i=0;i<segments;i++){const isLoss=i>=segments-lossSeg||ms==null;
-  h+=`<i style="background:${isLoss?`repeating-linear-gradient(45deg,${scheme().loss.loss} 0 3px,transparent 3px 6px)`:col}"></i>`}return h+'</div>'}
+function fmtClock(ts){const d=new Date(num(ts)>1e12?num(ts):num(ts)*1000);return isNaN(d)?'':String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
+function latBar(s,line,ms,loss){const name=lineName(s,line);const win=Array.isArray(s.ping)?s.ping.filter(p=>p&&line in p):[];
+ const lwin=Array.isArray(s.loss)?s.loss.filter(p=>p&&line in p):[];
+ let pts=win.slice(-18); /* 最近18个采样点，一段一点；不足左补空段 */
+ let h='<div class="segs lat-segs">';
+ for(let i=0;i<18;i++){const p=pts[i-(18-pts.length)];
+  if(!p){const col=latColor(ms);const lossSeg=loss==null?0:Math.round(clamp(loss,0,100)/100*18);
+   const isLoss=i>=18-lossSeg||ms==null;
+   h+=`<i data-lat-tip="${esc(latTipText(name,ms,loss))}" style="background:${isLoss?`repeating-linear-gradient(45deg,${scheme().loss.loss} 0 3px,transparent 3px 6px)`:col}"></i>`;continue}
+  const v=p[line],lp=lwin.find(x=>x.ts===p.ts),lv=lp?lp[line]:null;
+  const tip=`${fmtClock(p.ts)} · ${name} ${v==null?'超时':Math.round(v)+' ms'}${lv!=null?` · 丢包 ${lv}%`:''}`;
+  const bg=v==null||lv>=100?`repeating-linear-gradient(45deg,${scheme().loss.loss} 0 3px,transparent 3px 6px)`:latColor(v);
+  h+=`<i data-lat-tip="${esc(tip)}" aria-label="${esc(tip)}" style="background:${bg}"></i>`}
+ return h+'</div>'}
+function latencyBlock(s){const lines=chosenLines(s);if(!lines.length)return'';
+ return '<div class="lat-block">'+lines.map((line,idx)=>{const ms=pingVal(s,line),loss=lossVal(s,line);
+  return `<div class="lat-item"><div class="lat-top"><button class="lat-name" data-line-btn="${s.id}|${idx}" title="点击切换线路">${esc(lineName(s,line))}<span class="car">▾</span></button><span class="lat-ms" style="color:${latColor(ms)}">${ms==null?'超时':Math.round(ms)+' ms'}</span><span class="lat-loss" style="color:${loss>0?scheme().loss.loss:scheme().loss.zero}">${loss!=null?Number(loss).toFixed(1)+' %':''}</span></div>${latBar(s,line,ms,loss)}</div>`}).join('')+'</div>'}
 function metricBar(label,value,color,text){const hot=value>=85;return`<div class="metric"><div class="mlab"><span>${label}</span><b style="${hot?'color:#dc2626':''}">${text}</b></div><div class="bar"><i style="width:${clamp(value,0,100)}%;background:${hot?scheme().latency.critical:color}"></i></div></div>`}
 function chosenLines(s){const avail=LINES.filter(l=>pingVal(s,l)!==undefined);
  const saved=S.settings.lineChoice[s.id]||[];let pick=saved.filter(l=>avail.includes(l));
  const def=['ct','cu','cm'].filter(l=>avail.includes(l));
  for(const l of[...def,...avail]){if(pick.length>=(S.settings.latencyMode==='triple'?3:1))break;if(!pick.includes(l))pick.push(l)}
  return pick.slice(0,S.settings.latencyMode==='triple'?3:1)}
-function latencyBlock(s){const lines=chosenLines(s);if(!lines.length)return'';
- let h=`<div><div class="lat-head">延迟 · ${S.settings.latencyMode==='triple'?'三线路并列':'单线路'}</div>`;
- lines.forEach((line,idx)=>{const ms=pingVal(s,line),loss=lossVal(s,line);
-  h+=`<div class="lat-row"><button class="lat-name" data-line-btn="${s.id}|${idx}" title="点击切换线路">${esc(lineName(s,line))}<span class="car">▾</span></button>${latBar(ms,loss,18,latTipText(lineName(s,line),ms,loss))}<div class="lat-val" style="color:${latColor(ms)}">${ms==null?'超时':Math.round(ms)+' ms'}${loss!=null?` <small style="color:${loss>0?scheme().loss.loss:scheme().loss.zero}">${loss}%</small>`:''}</div></div>`});
- return h+'</div>'}
 /* 延迟条悬停浮层：委托监听 + rAF 跟随；触屏不触发，点按不跳转 */
 let latTipEl=null,latTipRaf=0,latTipX=0,latTipY=0;
 function hideLatTip(){if(latTipEl)latTipEl.classList.remove('show')}
@@ -155,7 +165,7 @@ function compactHtml(s){const st=statusOf(s),lines=chosenLines(s),line=lines[0];
  <div>CPU <b>${num(s.cpu).toFixed(0)}%</b></div><div>内存 <b>${pct(num(s.ram_used),num(s.ram_total)).toFixed(0)}%</b></div>
  <div style="color:${speedColor(num(s.net_in_speed)+num(s.net_out_speed))}">↓${fmtRate(s.net_in_speed)} ↑${fmtRate(s.net_out_speed)}</div>
  <div>${parseLimit(s.traffic_limit)?'剩余 '+fmtBytes(Math.max(0,parseLimit(s.traffic_limit)-trafficUsed(s))):'不限流量'}</div>
- <div class="crow-lat">${line?`<div class="crow-lat-top"><button class="lat-name" data-line-btn="${s.id}|0">${esc(lineName(s,line))}<span class="car">▾</span></button><b style="color:${latColor(pingVal(s,line))}">${pingVal(s,line)==null?'超时':Math.round(pingVal(s,line))+' ms'}</b></div>${latBar(pingVal(s,line),lossVal(s,line),18,latTipText(lineName(s,line),pingVal(s,line),lossVal(s,line)))}`:''}</div></div>`}
+ <div class="crow-lat">${latencyBlock(s)}</div></div>`}
 /* ---------- 资产 ---------- */
 const RATES={CNY:1,USD:0.14,EUR:0.13};const CURSYM={CNY:'¥',USD:'$',EUR:'€'};
 function toCNY(s){const p=parseFloat(s.price);if(!(p>0))return 0;const cur=s.currency||'¥';
@@ -460,7 +470,7 @@ async function saveSettings(silent){if(isAdmin()){try{const r=await api('/api/th
 function segHtml(name,opts,val){return`<div class="seg">${opts.map(([v,t])=>`<button data-set="${name}" data-val="${v}" class="${val===v?'on':''}">${t}</button>`).join('')}</div>`}
 function switchHtml(name,val){return`<button class="switch ${val?'on':''}" data-switch="${name}" role="switch" aria-checked="${!!val}"><i></i></button>`}
 function pickHtml(path,label,val){return`<div class="pick"><span>${label}</span><span class="sw" style="background:${val}"><input type="color" data-pick="${path}" value="${val}"></span><input class="hex" data-hex="${path}" value="${val}"></div>`}
-function rangeText(name,v){if(name==='bgBlur')return v+'px';if(name==='textTone')return v>0?'+'+v+' 更浅':v<0?v+' 更深':'0';
+function rangeText(name,v){if(name==='bgBlur')return v+'px';if(name.startsWith('textTone'))return v>0?'+'+v+' 更浅':v<0?v+' 更深':'0';
  return v+'%'}
 function rangeHtml(name,label,min,max,val){return`<div class="set-row"><div>${label}</div><span class="range-wrap"><input type="range" min="${min}" max="${max}" value="${val}" data-range="${name}"><span class="range-val">${rangeText(name,val)}</span></span></div>`}
 function openSettings(){const snapshot=clone(S.settings);let draft=S.settings;
@@ -484,7 +494,7 @@ function openSettings(){const snapshot=clone(S.settings);let draft=S.settings;
  <h3>自定义背景</h3>
  <p class="set-note">选一套流体配色、自己调颜色，或换成自己的图片。调整即时预览，点保存后生效。</p>
  <div class="set-row"><div>背景模式</div>${segHtml('bgMode',[['preset','预设流体'],['color','自定义颜色'],['image','图片']],draft.bgMode)}</div>
- ${draft.bgMode==='preset'?`<div class="set-row"><div>流体配色</div>${segHtml('bgPreset',Object.keys(BG_PRESETS).map(k=>[k,{aurora:'极光',sunset:'晚霞',ocean:'海洋',forest:'森林',mono:'灰调'}[k]]),draft.bgPreset)}</div>`:''}
+ ${draft.bgMode!=='image'?`<div class="bg-swatches">${Object.entries(BG_PRESETS).map(([k,p])=>`<button class="bg-sw ${draft.bgMode==='preset'&&bgPresetOf(draft)===p?'on':''}" data-bgpreset="${k}"><i style="background:linear-gradient(135deg,${p.cols.join(',')})"></i><span>${p.name}</span></button>`).join('')}<button class="bg-sw ${draft.bgMode==='color'?'on':''}" data-bgpreset="__custom"><i style="background:linear-gradient(135deg,${draft.bgColor1},${draft.bgColor2})"></i><span>自定义颜色</span></button></div><div class="bg-preview" style="background:linear-gradient(120deg,${(draft.bgMode==='color'?[draft.bgColor1,draft.bgColor2]:bgPresetOf(draft).cols).join(',')})"><span>${draft.bgMode==='color'?'自定义颜色':'预设流体 · '+bgPresetOf(draft).name}</span></div>`:''}
  ${draft.bgMode==='color'?pickHtml('bgColor1','主色',draft.bgColor1)+pickHtml('bgColor2','辅色',draft.bgColor2)+`<div class="set-row"><div>纯色（只用主色）</div>${switchHtml('bgSolid',draft.bgSolid)}</div>`:''}
  ${draft.bgMode==='image'?`<input class="txt" id="bgUrl" placeholder="图片 URL（https://…）" value="${esc(draft.bgUrl.startsWith('data:')?'':draft.bgUrl)}">
   <div class="set-row"><div>本地上传<div class="d">转 dataURL 存入配置，注意体积，建议 &lt; 300KB</div></div><label class="pill">选择图片<input type="file" id="bgFile" accept="image/*" hidden></label></div>`:''}
@@ -493,9 +503,8 @@ function openSettings(){const snapshot=clone(S.settings);let draft=S.settings;
  ${rangeHtml('bgSat','饱和度',40,180,draft.bgSat)}
  <div class="set-row"><div>模糊 / 遮罩 / 饱和度<div class="d">默认 ${DEFAULTS.bgBlur}px · ${DEFAULTS.bgMask}% · ${DEFAULTS.bgSat}%</div></div><button class="pill sm" id="bgFxReset">恢复默认</button></div>
  <h3>字体颜色</h3>
- <p class="set-note">换了背景图后文字看不清时在这里调。不改颜色就跟随明暗自动适配；拖「文字明暗」可把所有文字整体变深或变浅。</p>
- ${[['textInk','主文字色'],['textMut','次级文字色'],['textWeak','弱文字色']].map(([k,t])=>pickHtml(k,t+(/^#[0-9a-f]{6}$/i.test(draft[k]||'')?'':' · 自动'),textColor(draft,k))).join('')}
- ${rangeHtml('textTone','文字明暗',-50,50,draft.textTone||0)}
+ <p class="set-note">换了背景图后文字看不清时在这里调。不改颜色就跟随明暗自动适配；三种文字各有明暗滑杆，可分别变深或变浅。</p>
+ ${[['textInk','主文字色','textToneInk'],['textMut','次级文字色','textToneMut'],['textWeak','弱文字色','textToneWeak']].map(([k,t,tk])=>pickHtml(k,t+(/^#[0-9a-f]{6}$/i.test(draft[k]||'')?'':' · 自动'),textColor(draft,k))+rangeHtml(tk,t+'明暗',-50,50,draft[tk]||0)).join('')}
  <div class="set-row"><div>字体颜色<div class="d">恢复跟随明暗自动适配</div></div><button class="pill sm" id="textReset">恢复默认</button></div>
  <h3>显示</h3>
  <div class="set-row"><div>默认视图</div>${segHtml('view',[['card','卡片'],['compact','紧凑列表']],draft.view)}</div>
@@ -512,6 +521,7 @@ function openSettings(){const snapshot=clone(S.settings);let draft=S.settings;
   $('#scrim').onclick=$('#drawerClose').onclick=()=>{S.settings=snapshot;applyAppearance();render();close()};
   $$('[data-set]').forEach(b=>b.onclick=()=>{const k=b.dataset.set;draft[k]=b.dataset.val;
    if(k==='customBase')draft.customScheme=clone(PRESETS[draft.customBase]);applyDraft();draw()});
+  $$('[data-bgpreset]').forEach(b=>b.onclick=()=>{if(b.dataset.bgpreset==='__custom')draft.bgMode='color';else{draft.bgMode='preset';draft.bgPreset=b.dataset.bgpreset}applyDraft();draw()});
   $$('[data-switch]').forEach(b=>b.onclick=()=>{draft[b.dataset.switch]=!draft[b.dataset.switch];applyDraft();draw()});
   $$('[data-scheme]').forEach(b=>b.onclick=()=>{const id=b.dataset.scheme;
    if(id==='custom'&&!draft.customScheme){draft.customBase=draft.colorScheme in PRESETS?draft.colorScheme:'classic';draft.customScheme=clone(PRESETS[draft.customBase])}
@@ -523,7 +533,7 @@ function openSettings(){const snapshot=clone(S.settings);let draft=S.settings;
    const v=inp.closest('.range-wrap')&&inp.closest('.range-wrap').querySelector('.range-val');
    if(v)v.textContent=rangeText(inp.dataset.range,+inp.value);applyDraft()});
   const bfr=$('#bgFxReset');if(bfr)bfr.onclick=()=>{draft.bgBlur=DEFAULTS.bgBlur;draft.bgMask=DEFAULTS.bgMask;draft.bgSat=DEFAULTS.bgSat;applyDraft();draw()};
-  const tr=$('#textReset');if(tr)tr.onclick=()=>{draft.textInk='';draft.textMut='';draft.textWeak='';draft.textTone=0;applyDraft();draw()};
+  const tr=$('#textReset');if(tr)tr.onclick=()=>{draft.textInk='';draft.textMut='';draft.textWeak='';draft.textTone=0;draft.textToneInk=0;draft.textToneMut=0;draft.textToneWeak=0;applyDraft();draw()};
   const bu=$('#bgUrl');if(bu)bu.onchange=()=>{draft.bgUrl=bu.value.trim();applyDraft()};
   const bf=$('#bgFile');if(bf)bf.onchange=()=>{const f=bf.files[0];if(!f)return;
    if(f.size>600*1024)toast('图片较大，存入 theme_options 可能超限，建议压缩到 300KB 内',true);

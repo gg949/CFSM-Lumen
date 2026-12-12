@@ -71,7 +71,7 @@
   "bgUrl": "https://… 或 dataURL（上传图注意体积）",
   "bgBlur": 6, "bgMask": 18, "bgSat": 110,   // 背景模糊/遮罩/饱和，默认 6/18/110
   "textInk": "", "textMut": "", "textWeak": "",  // 主/次级/弱文字色，空=跟随明暗
-  "textTone": 0,                            // 文字明暗 -50(更深)..50(更浅)，0=原样
+  "textToneInk/Mut/Weak 三档独立明暗": 0,                            // 文字明暗 -50(更深)..50(更浅)，0=原样
   "colorScheme": "classic|eva|divergence|aurora|custom",
   "customBase": "classic",
   "customScheme": { "spectrum": {"start","mid","high","end"},
