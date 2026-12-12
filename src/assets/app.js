@@ -333,60 +333,82 @@ function renderDetail(){const s=S.detail;
  bindCharts()}
 /* 图表：SVG 手绘，预计算坐标 + 二分查找 + rAF 节流 tooltip */
 function series(key,fn){return S.history.map(r=>({t:num(r.timestamp),v:fn?fn(r):(r[key]==null?null:num(r[key]))})).filter(p=>p.t)}
+const CH={l:46,r:10,t:10,b:24};
 function linePath(pts,W,H,max,min=0){const ts=pts.map(p=>p.t),t0=Math.min(...ts),t1=Math.max(...ts)||t0+1;
- let d='',started=false;const coords=pts.map(p=>({x:34+(p.t-t0)/Math.max(1,t1-t0)*(W-42),y:p.v==null?null:H-8-clamp((p.v-min)/Math.max(1e-9,max-min),0,1)*(H-22),...p}));
- for(const c of coords){if(c.y==null){if(!S.connect)started=false;continue}d+=(started?'L':'M')+c.x.toFixed(1)+' '+c.y.toFixed(1);started=true}
- return{d,coords}}
-function chartHtml(id,title,unit,lines){const W=520,H=130;
+ const X=t=>CH.l+(t-t0)/Math.max(1,t1-t0)*(W-CH.l-CH.r),Y=v=>H-CH.b-clamp((v-min)/Math.max(1e-9,max-min),0,1)*(H-CH.t-CH.b);
+ const coords=pts.map(p=>({x:X(p.t),y:p.v==null?null:Y(p.v),...p}));
+ let d='',area='',seg=[];
+ const flush=()=>{if(seg.length>1)area+=`M${seg[0].x.toFixed(1)} ${H-CH.b}`+seg.map(c=>`L${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join('')+`L${seg[seg.length-1].x.toFixed(1)} ${H-CH.b}Z`;seg=[]};
+ let started=false;
+ for(const c of coords){if(c.y==null){if(!S.connect){started=false;flush()}continue}
+  d+=(started?'L':'M')+c.x.toFixed(1)+' '+c.y.toFixed(1);started=true;seg.push(c)}
+ flush();return{d,area,coords,t0,t1}}
+function fmtVal(v,unit){if(unit==='%')return v.toFixed(1)+'%';if(unit==='B/s')return fmtRate(v);if(unit==='ms')return Math.round(v)+' ms';
+ if(unit==='Mbps')return v.toFixed(2).replace(/0+$/,'').replace(/\.$/,'')+' Mbps';return String(Math.round(v))}
+function fmtAxis(v,unit,range){if(unit==='%')return(range<10?v.toFixed(1):Math.round(v))+'%';
+ if(unit==='Mbps')return v.toFixed(v<10?2:1).replace(/0+$/,'').replace(/\.$/,'')+' Mbps';return fmtVal(v,unit)}
+function fmtTick(t,spanH){const d=new Date(t),p=n=>String(n).padStart(2,'0');
+ return spanH>48?`${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`:`${p(d.getHours())}:${p(d.getMinutes())}`}
+function chartHtml(id,o){const W=o.w||520,H=o.h||150,lines=o.lines;
  const all=lines.flatMap(l=>l.pts.map(p=>p.v)).filter(v=>v!=null);
  let min=0,max=Math.max(...all,1)*1.15;
- if(unit==='ms'&&all.length){const lo=Math.min(...all),hi=Math.max(...all),pad=Math.max(5,(hi-lo)*.25);min=Math.max(0,lo-pad);max=hi+pad}
+ if(o.unit==='ms'&&all.length){const lo=Math.min(...all),hi=Math.max(...all),pad=Math.max(5,(hi-lo)*.25);min=Math.max(0,lo-pad);max=hi+pad}
+ if(o.unit==='%'&&all.length&&Math.max(...all)<60){const lo=Math.min(...all),hi=Math.max(...all),pad=Math.max(2,(hi-lo)*.3);min=Math.max(0,lo-pad);max=Math.min(100,hi+pad)}
  const paths=lines.map(l=>({...l,...linePath(l.pts,W,H,max,min)}));
- const cur=lines.map(l=>{const v=[...l.pts].reverse().find(p=>p.v!=null);return v?`<span style="color:${l.color}">${l.name} ${fmtVal(v.v,unit)}</span>`:''}).join(' ');
- return`<div class="chart glass" data-chart="${id}"><h4><span>${title}</span><b>${cur}</b></h4>
- <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" data-svg="${id}">
- ${[0.25,0.5,0.75].map(f=>`<line x1="34" x2="${W-8}" y1="${H*f}" y2="${H*f}" stroke="var(--track)"/>`).join('')}
- <text x="30" y="16" text-anchor="end" font-size="10" fill="var(--mut)">${fmtVal(max,unit)}</text>
- <text x="30" y="${H-6}" text-anchor="end" font-size="10" fill="var(--mut)">${fmtVal(min,unit)}</text>
- ${paths.map(p=>`<path d="${p.d}" fill="none" stroke="${p.color}" stroke-width="2" stroke-linejoin="round"/>`).join('')}
- <line class="cross" y1="4" y2="${H-4}" stroke="var(--mut)" stroke-dasharray="3 3" style="display:none"/>
+ const t0=Math.min(...paths.map(p=>p.t0)),t1=Math.max(...paths.map(p=>p.t1)),spanH=(t1-t0)/36e5;
+ const yTicks=[0,.25,.5,.75,1].map(f=>{const v=min+(max-min)*f,y=H-CH.b-f*(H-CH.t-CH.b);
+  return`<line x1="${CH.l}" x2="${W-CH.r}" y1="${y}" y2="${y}" stroke="var(--track)"/><text x="${CH.l-5}" y="${y+3}" text-anchor="end" font-size="10" fill="var(--mut)">${fmtAxis(v,o.unit,max-min)}</text>`}).join('');
+ const xTicks=[0,.2,.4,.6,.8,1].map(f=>{const x=CH.l+f*(W-CH.l-CH.r);
+  return`<text x="${x}" y="${H-7}" text-anchor="${f===0?'start':f===1?'end':'middle'}" font-size="10" fill="var(--mut)">${fmtTick(t0+(t1-t0)*f,spanH)}</text>`}).join('');
+ return`<div class="chart" data-chart="${id}"><div class="chart-head"><span class="chart-title">${o.icon?`<i class="cicon" style="color:${o.iconColor||'var(--accent)'}">${o.icon}</i>`:''}${o.title}</span>
+ <span class="chart-cur"><b>${o.big||''}</b>${o.sub?`<small>${o.sub}</small>`:''}</span></div>
+ <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" data-svg="${id}">${yTicks}${xTicks}
+ ${paths.map(p=>p.area?`<path d="${p.area}" fill="${p.color}" fill-opacity=".16" stroke="none"/>`:'').join('')}
+ ${paths.map(p=>`<path d="${p.d}" fill="none" stroke="${p.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`).join('')}
+ <line class="cross" y1="${CH.t}" y2="${H-CH.b}" stroke="var(--mut)" stroke-dasharray="3 3" style="display:none"/>
  ${paths.map(p=>`<circle class="pt" r="3.5" fill="${p.color}" style="display:none"/>`).join('')}
  </svg><div class="tip" style="display:none"></div>
- <script type="application/json" data-chartdata="${id}">${JSON.stringify({unit,lines:paths.map(p=>({name:p.name,color:p.color,coords:p.coords}))}).replace(/</g,'\\u003c')}<\/script></div>`}
-function fmtVal(v,unit){if(unit==='%')return v.toFixed(1)+'%';if(unit==='B/s')return fmtRate(v);if(unit==='ms')return Math.round(v)+' ms';return(+v).toFixed(2)}
-function loadChartsHtml(s){const m=scheme().metric;if(!S.history.length)return'<div class="state glass" style="margin-top:14px"><p>该时间范围内暂无历史数据。</p></div>';
+ <script type="application/json" data-chartdata="${id}">${JSON.stringify({unit:o.unit,w:W,lines:paths.map(p=>({name:p.name,color:p.color,coords:p.coords}))}).replace(/</g,'\\u003c')}<\/script></div>`}
+function rangeLabel(){return RANGES[S.rangeIdx??4][0]}
+function panelHead(title,extra){const n=S.history.length;
+ const span=n>1?(num(S.history[n-1].timestamp)-num(S.history[0].timestamp))/36e5:0;
+ const cover=span>=num(S.range)*.85?`覆盖完整 ${rangeLabel()}`:`覆盖 ${span<1?Math.round(span*60)+' 分钟':span.toFixed(1)+' 小时'}`;
+ return`<div class="panel-head"><h3>${title}</h3><span class="spacer"></span>
+ <span class="badge">${cover}</span><span class="badge">采样 ${n} 点</span>${extra}
+ <button class="pill sm" id="histRefresh">↻ 刷新</button><span class="badge">${S.range} 小时</span></div>`}
+function toggleHtml(key,label){return`<span class="tgl">${label}<button class="switch sm ${S[key]?'on':''}" data-toggle="${key}" role="switch" aria-checked="${!!S[key]}"><i></i></button><small>${S[key]?'开启':'关闭'}</small></span>`}
+function loadChartsHtml(s){const m=scheme().metric;
+ if(!S.history.length)return'<div class="state glass" style="margin-top:14px"><p>该时间范围内暂无历史数据。</p></div>';
  const hasDisk=S.history.some(r=>r.disk&&(r.disk.read_bps||r.disk.write_bps));
+ const gb=v=>(num(v)/1024).toFixed(2)+' GB',rate1=b=>{b=num(b);return b>=1048576?(b/1048576).toFixed(2)+' MB/s':b>=1024?(b/1024).toFixed(1)+' KB/s':Math.round(b)+' B/s'},load1=num(String(s.load_avg||'').split(' ')[0]);
+ const mbps=b=>(num(b)*8/1e6).toFixed(2)+' Mbps';
  const charts=[
-  chartHtml('cpu','CPU','%',[{name:'CPU',color:m.cpu,pts:series('cpu')}]),
-  chartHtml('mem','内存 / Swap','%',[{name:'内存',color:m.memory,pts:series(null,r=>pct(num(r.ram_used),num(r.ram_total||s.ram_total)))},{name:'Swap',color:m.swap,pts:series(null,r=>num(r.swap_total||s.swap_total)?pct(num(r.swap_used),num(r.swap_total||s.swap_total)):null)}]),
-  hasDisk?chartHtml('diskio','磁盘 IO','B/s',[{name:'读',color:m.disk,pts:series(null,r=>r.disk?num(r.disk.read_bps):null)},{name:'写',color:m.load,pts:series(null,r=>r.disk?num(r.disk.write_bps):null)}])
-        :chartHtml('disk','磁盘','%',[{name:'磁盘',color:m.disk,pts:series(null,r=>pct(num(r.disk_used),num(r.disk_total||s.disk_total)))}]),
-  chartHtml('net','网络','B/s',[{name:'下行',color:m.trafficDown,pts:series('net_in_speed')},{name:'上行',color:m.trafficUp,pts:series('net_out_speed')}]),
-  chartHtml('conn','连接数','',[{name:'TCP',color:m.cpu,pts:series('tcp_conn')},{name:'UDP',color:m.memory,pts:series('udp_conn')}]),
-  chartHtml('proc','进程','',[{name:'进程',color:m.load,pts:series('processes')}])];
- return`<div class="row" style="margin-top:12px"><span class="count">${S.history.length} 个采样点</span><span class="spacer"></span>
- <label class="count"><input type="checkbox" id="connectChk" ${S.connect?'checked':''}> 断点连线</label>
- <button class="pill" id="histRefresh">刷新</button></div><div class="charts">${charts.join('')}</div>`}
+  chartHtml('cpu',{icon:'◉',iconColor:m.cpu,title:'CPU',unit:'%',big:num(s.cpu).toFixed(2)+'%',sub:'使用率',lines:[{name:'CPU',color:m.cpu,pts:series('cpu')}]}),
+  chartHtml('mem',{icon:'▦',iconColor:m.memory,title:'内存',unit:'%',big:gb(s.ram_used)+' / '+gb(s.ram_total),sub:num(s.swap_total)?`Swap ${num(s.swap_used)>=1024?gb(s.swap_used):Math.round(num(s.swap_used))+' MB'} / ${gb(s.swap_total)}`:'',lines:[{name:'内存',color:m.memory,pts:series(null,r=>pct(num(r.ram_used),num(r.ram_total||s.ram_total)))},{name:'Swap',color:m.swap,pts:series(null,r=>num(r.swap_total||s.swap_total)?pct(num(r.swap_used),num(r.swap_total||s.swap_total)):null)}]}),
+  hasDisk?chartHtml('diskio',{icon:'◎',iconColor:m.disk,title:'磁盘 IO',unit:'B/s',big:`读 ${rate1(s.disk?s.disk.read_bps:0)} · 写 ${rate1(s.disk?s.disk.write_bps:0)}`,sub:`已用 ${gb(s.disk_used)} / ${gb(s.disk_total)}`,lines:[{name:'读',color:m.disk,pts:series(null,r=>r.disk?num(r.disk.read_bps):null)},{name:'写',color:m.load,pts:series(null,r=>r.disk?num(r.disk.write_bps):null)}]})
+        :chartHtml('disk',{icon:'◎',iconColor:m.disk,title:'磁盘',unit:'%',big:pct(num(s.disk_used),num(s.disk_total)).toFixed(1)+'%',sub:`已用 ${gb(s.disk_used)} / ${gb(s.disk_total)}`,lines:[{name:'磁盘',color:m.disk,pts:series(null,r=>pct(num(r.disk_used),num(r.disk_total||s.disk_total)))}]}),
+  chartHtml('net',{icon:'⌁',iconColor:m.trafficDown,title:'网络',unit:'Mbps',big:`${mbps(s.net_in_speed)} / ${mbps(s.net_out_speed)}`,sub:`↓ ${fmtBytes(s.net_rx)} ↑ ${fmtBytes(s.net_tx)}`,lines:[{name:'下行',color:m.trafficDown,pts:series(null,r=>num(r.net_in_speed)*8/1e6)},{name:'上行',color:m.trafficUp,pts:series(null,r=>num(r.net_out_speed)*8/1e6)}]}),
+  chartHtml('conn',{icon:'⚭',iconColor:m.load,title:'连接数',unit:'',big:`TCP ${Math.round(num(s.tcp_conn))} / UDP ${Math.round(num(s.udp_conn))}`,sub:'连接',lines:[{name:'TCP',color:m.cpu,pts:series('tcp_conn')},{name:'UDP',color:m.memory,pts:series('udp_conn')}]}),
+  chartHtml('proc',{icon:'✦',iconColor:m.load,title:'进程',unit:'',big:String(Math.round(num(s.processes))),sub:'负载 '+load1.toFixed(2),lines:[{name:'进程',color:m.load,pts:series('processes')}]})];
+ return`<section class="chart-panel glass">${panelHead('负载图表',toggleHtml('connect','断点连线'))}<div class="charts">${charts.join('')}</div></section>`}
 const PING_COLORS=['#3b82f6','#22c55e','#f59e0b','#ec4899','#8b5cf6','#14b8a6','#f97316','#64748b'];
 function pingChartHtml(s){const avail=LINES.filter(l=>pingVal(s,l)!==undefined||S.history.some(r=>r['ping_'+l]!=null&&r['ping_'+l]!==false));
  const lines=avail.filter(l=>!S.pingHidden[l]).map(l=>{let pts=series(null,r=>{const v=r['ping_'+l];return v==null||v===false?null:num(v)});
   if(S.smooth)pts=pts.map((p,i,a)=>{const w=a.slice(Math.max(0,i-1),i+2).map(x=>x.v).filter(v=>v!=null);return{t:p.t,v:w.length?w.reduce((x,y)=>x+y,0)/w.length:null}});
   return{name:lineName(s,l),color:PING_COLORS[LINES.indexOf(l)],pts}});
- return`<div class="legend">${avail.map(l=>{const ms=pingVal(s,l),loss=lossVal(s,l);
-  return`<button class="lchip ${S.pingHidden[l]?'off':''}" data-pingline="${l}"><i style="background:${PING_COLORS[LINES.indexOf(l)]}"></i>${esc(lineName(s,l))} ${ms==null?'超时':Math.round(ms)+' ms'}${loss!=null?' · '+loss+'%':''}</button>`}).join('')}
- <span class="spacer"></span><label class="count"><input type="checkbox" id="smoothChk" ${S.smooth?'checked':''}> 削峰平滑</label>
- <label class="count"><input type="checkbox" id="connectChk" ${S.connect?'checked':''}> 断点连线</label>
- <button class="pill" id="hideAll">隐藏全部</button><button class="pill" id="histRefresh">刷新</button></div>
- ${S.history.length&&lines.length?chartHtml('ping','Ping 延迟','ms',lines):'<div class="state glass"><p>该时间范围内暂无 Ping 历史。</p></div>'}`}
-function bindCharts(){const cc=$('#connectChk');if(cc)cc.onchange=()=>{S.connect=cc.checked;renderDetail()};
- const sm=$('#smoothChk');if(sm)sm.onchange=()=>{S.smooth=sm.checked;renderDetail()};
+ const legend=`<div class="legend">${avail.map(l=>{const ms=pingVal(s,l),loss=lossVal(s,l);
+  return`<button class="lchip ${S.pingHidden[l]?'off':''}" data-pingline="${l}"><i style="background:${PING_COLORS[LINES.indexOf(l)]}"></i>${esc(lineName(s,l))} ${ms==null?'超时':Math.round(ms)+' ms'}${loss!=null?' · '+loss+'%':''}</button>`}).join('')}</div>`;
+ if(!S.history.length||!lines.length)return`<section class="chart-panel glass">${panelHead('Ping 图表',toggleHtml('smooth','削峰平滑')+toggleHtml('connect','断点连线'))}${legend}<div class="state"><p>该时间范围内暂无 Ping 历史。</p></div></section>`;
+ return`<section class="chart-panel glass">${panelHead('Ping 图表',toggleHtml('smooth','削峰平滑')+toggleHtml('connect','断点连线')+'<button class="pill sm" id="hideAll">隐藏全部</button>')}${legend}
+ ${chartHtml('ping',{title:'Ping 延迟',unit:'ms',w:1040,h:230,lines})}</section>`}
+function bindCharts(){$$('[data-toggle]').forEach(b=>b.onclick=()=>{S[b.dataset.toggle]=!S[b.dataset.toggle];renderDetail()});
  const hr=$('#histRefresh');if(hr)hr.onclick=loadHistory;
  const ha=$('#hideAll');if(ha)ha.onclick=()=>{LINES.forEach(l=>S.pingHidden[l]=true);renderDetail()};
  $$('[data-pingline]').forEach(b=>b.onclick=()=>{S.pingHidden[b.dataset.pingline]=!S.pingHidden[b.dataset.pingline];renderDetail()});
  $$('[data-chart]').forEach(box=>{const dataEl=box.querySelector('[data-chartdata]');if(!dataEl)return;
   const data=JSON.parse(dataEl.textContent),svg=box.querySelector('svg'),tip=box.querySelector('.tip'),cross=box.querySelector('.cross'),dots=box.querySelectorAll('.pt');
   let raf=0;svg.addEventListener('mousemove',e=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;
-   const r=svg.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*520;
+   const r=svg.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*(data.w||520);
    const ref=data.lines[0];if(!ref||!ref.coords.length)return;
    let lo=0,hi=ref.coords.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(ref.coords[mid].x<x)lo=mid+1;else hi=mid}
    const idx=lo>0&&Math.abs(ref.coords[lo-1].x-x)<Math.abs(ref.coords[lo].x-x)?lo-1:lo;
@@ -395,7 +417,7 @@ function bindCharts(){const cc=$('#connectChk');if(cc)cc.onchange=()=>{S.connect
     if(c&&c.y!=null){dot.setAttribute('cx',c.x);dot.setAttribute('cy',c.y);dot.style.display=''}else dot.style.display='none';
     return c&&c.v!=null?{name:l.name,color:l.color,v:c.v}:null}).filter(Boolean).sort((a,b)=>b.v-a.v);
    tip.innerHTML=new Date(ref.coords[idx].t).toLocaleString()+'<br>'+rows.map(rw=>`<span style="color:${rw.color}">●</span> ${esc(rw.name)} ${fmtVal(rw.v,data.unit)}`).join('<br>');
-   tip.style.display='block';tip.style.left=(cx/520*r.width)+'px';tip.style.top='38px'})});
+   tip.style.display='block';tip.style.left=(cx/(data.w||520)*r.width)+'px';tip.style.top='38px'})});
   svg.addEventListener('mouseleave',()=>{tip.style.display='none';cross.style.display='none';dots.forEach(d=>d.style.display='none')})})}
 /* ---------- 设置 ---------- */
 function saveLocal(){try{localStorage.setItem('cfsm_lumen_local',JSON.stringify({view:S.settings.view,lineChoice:S.settings.lineChoice,local:S.localSettings||null}))}catch(e){}}
