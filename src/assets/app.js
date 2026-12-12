@@ -19,7 +19,7 @@ const PRESETS={
 const BG_PRESETS={aurora:['#4f8ff7','#9b6ff2','#2fd4c4','#f78fb8'],sunset:['#f97316','#ec4899','#8b5cf6','#facc15'],ocean:['#0ea5e9','#2563eb','#14b8a6','#67e8f9'],forest:['#22c55e','#84cc16','#0d9488','#a3e635'],mono:['#94a3b8','#cbd5e1','#64748b','#e2e8f0']};
 const DEFAULTS={material:'standard',appearance:'auto',bgMode:'preset',bgPreset:'aurora',bgColor1:'#4f8ff7',bgColor2:'#9b6ff2',bgSolid:false,bgUrl:'',bgBlur:0,bgMask:18,bgSat:100,colorScheme:'classic',customScheme:null,customBase:'classic',view:'card',latencyMode:'triple',showRemaining:true,showPrice:true,showExpire:true,tagDisplay:'off',allowVisitorAsset:true,lineNames:{},lineChoice:{}};
 let S={config:null,servers:[],stats:null,regionStats:{},sys:{},settings:clone(DEFAULTS),serverSettings:null,route:{page:'home'},detail:null,history:[],paused:false,wsState:'off',lastData:null,error:null,loading:true,
- filter:{continent:'全部',country:'',status:'all',q:'',tag:'',sort:'default',sortDir:1},asset:{cur:'CNY',sort:'expire',mask:false},detailTab:'load',range:'24',pingHidden:{},smooth:false,connect:true};
+ speedHist:[],filter:{continent:'全部',country:'',status:'all',q:'',tag:'',sort:'default',sortDir:1},asset:{cur:'CNY',sort:'expire',mask:false},detailTab:'load',range:'24',pingHidden:{},smooth:false,connect:true};
 const isAdmin=()=>!!(S.config&&S.config.authorization);
 function scheme(){return S.settings.colorScheme==='custom'&&S.settings.customScheme?S.settings.customScheme:PRESETS[S.settings.colorScheme]||PRESETS.classic}
 function toast(msg,err){const t=document.createElement('div');t.className='toast'+(err?' err':'');t.textContent=msg;$('#toastRoot').appendChild(t);setTimeout(()=>t.remove(),4200)}
@@ -42,10 +42,10 @@ function loadTurnstile(){return new Promise(res=>{if(!S.config||!S.config.turnst
  const go=()=>{window.turnstile.render('#tsBox',{sitekey:S.config.turnstile_site_key,callback:t=>{tsToken=t;res()}})};
  if(window.turnstile)go();else{const sc=document.createElement('script');sc.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';sc.onload=go;sc.onerror=()=>res();document.head.appendChild(sc)}})}
 /* ---------- 格式化 ---------- */
-function fmtBytes(b){b=num(b);if(b<=0)return'0 B';const u=['B','KB','MB','GB','TB','PB'];let i=0;while(b>=1024&&i<u.length-1){b/=1024;i++}return(b>=100?b.toFixed(0):b.toFixed(1))+' '+u[i]}
+function fmtBytes(b){b=num(b);if(b<=0)return'0 B';const u=['B','KB','MB','GB','TB','PB'];let i=0;while(b>=1024&&i<u.length-1){b/=1024;i++}return(b>=100?b.toFixed(0):b.toFixed(1).replace(/\.0$/,''))+' '+u[i]}
 function fmtRate(b){return fmtBytes(b)+'/s'}
-function parseLimit(s){if(!s)return 0;const m=String(s).trim().match(/^([\d.]+)\s*([KMGT]?B?)$/i);if(!m)return 0;const mult={'':1,K:1e3,KB:1e3,M:1e6,MB:1e6,G:1e9,GB:1e9,T:1e12,TB:1e12};return parseFloat(m[1])*(mult[m[2].toUpperCase()]||1)}
-function trafficUsed(s){const rx=num(s.net_rx_monthly),tx=num(s.net_tx_monthly);const t=s.traffic_calc_type;if(t==='rx')return rx;if(t==='tx')return tx;if(t==='max')return Math.max(rx,tx);return rx+tx}
+function parseLimit(s){if(s==null||s==='')return 0;const m=String(s).trim().match(/^([\d.]+)\s*([KMGT]?B?)$/i);if(!m)return 0;const mult={'':1024**3,K:1024,KB:1024,M:1024**2,MB:1024**2,G:1024**3,GB:1024**3,T:1024**4,TB:1024**4};return parseFloat(m[1])*(mult[m[2].toUpperCase()]||1024**3)}
+function trafficUsed(s){const rx=num(s.net_rx_monthly),tx=num(s.net_tx_monthly);const t=s.traffic_calc_type;if(t==='dl'||t==='rx')return rx;if(t==='ul'||t==='tx')return tx;if(t==='max')return Math.max(rx,tx);return rx+tx}
 function pct(used,total){return total>0?clamp(used/total*100,0,100):0}
 function online(s){if(typeof s.is_online==='boolean')return s.is_online;return Date.now()-num(s.last_updated||s.timestamp)<5*60*1000}
 function statusOf(s){if(!online(s))return'off';const cpu=num(s.cpu),mem=pct(num(s.ram_used),num(s.ram_total));return(cpu>=85||mem>=85)?'warn':'on'}
@@ -57,7 +57,7 @@ const CONTINENT={HK:'亚洲',MO:'亚洲',TW:'亚洲',SG:'亚洲',JP:'亚洲',KR:
 function lineName(s,line){const ov=S.settings.lineNames[s.id]&&S.settings.lineNames[s.id][line];if(ov)return ov;
  const c=S.config||{};if(line==='ct')return c.custom_ct_name||'电信';if(line==='cu')return c.custom_cu_name||'联通';
  if(line==='cm')return c.custom_cm_name||'移动';if(line==='bd')return c.custom_bd_name||'BGP';
- return s[line+'_name']||('Node '+line.slice(-1))}
+ const sys=S.sys||{};return c[line+'_name']||sys[line+'_name']||('Node '+line.slice(-1))}
 function pingVal(s,line){const v=s['ping_'+line];return v===false||v===undefined?undefined:v}
 function lossVal(s,line){const v=s['loss_'+line];return v===false||v===undefined?undefined:v}
 function latColor(ms){const L=scheme().latency;if(ms==null)return'var(--mut)';if(ms<=60)return L.excellent;if(ms<=100)return L.good;if(ms<=160)return L.moderate;if(ms<=200)return L.elevated;return L.critical}
@@ -98,7 +98,7 @@ function latencyBlock(s){const lines=chosenLines(s);if(!lines.length)return'';
   h+=`<div class="lat-row"><button class="lat-name" data-line-btn="${s.id}|${idx}" title="点击切换线路">${esc(lineName(s,line))}<span class="car">▾</span></button>${latBar(ms,loss)}<div class="lat-val" style="color:${latColor(ms)}">${ms==null?'超时':Math.round(ms)+' ms'}${loss!=null?` <small style="color:${loss>0?scheme().loss.loss:scheme().loss.zero}">${loss}%</small>`:''}</div></div>`});
  return h+'</div>'}
 function trafficBlock(s){if(S.sys.show_tf===false)return'';const limit=parseLimit(s.traffic_limit),used=trafficUsed(s);
- if(!limit)return`<div class="tf-line"><span>剩余流量 不限</span><span>${fmtBytes(used)} 已用</span></div>`;
+ if(!limit)return`<div><div class="tf-line"><span>剩余流量 不限</span><span>${fmtBytes(used)} 已用</span></div>${segBar(1)}<div class="tf-sub">本月 ↓ ${fmtBytes(s.net_rx_monthly)} · ↑ ${fmtBytes(s.net_tx_monthly)}${s.reset_day?` · ${s.reset_day} 日重置`:''}</div></div>`;
  const frac=used/limit,remain=Math.max(0,limit-used);
  const left=S.settings.showRemaining?`剩余流量 ${fmtBytes(remain)}`:`已用流量 ${fmtBytes(used)}`;
  return`<div><div class="tf-line"><span>${left}</span><span>${fmtBytes(used)} / ${fmtBytes(limit)}</span></div>${segBar(frac)}<div class="tf-sub">本月 ↓ ${fmtBytes(s.net_rx_monthly)} · ↑ ${fmtBytes(s.net_tx_monthly)}${s.reset_day?` · ${s.reset_day} 日重置`:''}</div></div>`}
@@ -152,7 +152,7 @@ function sortLabel(){const f=S.filter;const name=SORTS.find(x=>x[0]===f.sort)[1]
  if(f.sort==='default')return name+(f.sortDir<0?' ↓':'');
  const base=(f.sort==='latency'||f.sort==='expire')?'↑':'↓';const arrow=f.sortDir>0?base:(base==='↓'?'↑':'↓');return name+' '+arrow}
 function topbar(){const title=(S.config&&String(S.config.site_title||'').trim())||'CF-Server-Monitor';
- const ws=S.wsState==='on'?['','实时连接中 · WS']:S.wsState==='paused'?['warn','已暂停']:['off','WS 已断开 · 显示上次数据'];
+ const ws=S.wsState==='on'?['','实时连接中 · WS']:S.wsState==='paused'?['warn','已暂停']:S.wsState==='connecting'?['warn','WS 连接中…']:['off','WS 已断开 · 自动重连中'];
  return`<header class="topbar glass"><span class="title-pill">${esc(title)}</span><span class="spacer"></span>
  <span class="pill"><span class="dot ${ws[0]}"></span>${ws[1]}</span>
  <button class="pill" id="pauseBtn">${S.paused?'继续刷新':'暂停刷新'}</button>
@@ -161,7 +161,14 @@ function topbar(){const title=(S.config&&String(S.config.site_title||'').trim())
  <button class="pill primary" id="refreshBtn">立即刷新</button></header>`}
 function footer(){const v=S.config&&S.config.version?esc(S.config.version):'';
  return`<footer class="foot"><span>Powered by <a href="https://github.com/huilang-me/CF-Server-Monitor/" target="_blank" rel="noopener" title="${v}">CF-Server-Monitor</a></span>
- <span>Theme · <a href="https://github.com/guoba9968/CFSM-Lumen" target="_blank" rel="noopener">CFSM-Lumen</a></span></footer>`}
+ <span>Theme · <a href="https://github.com/gg949/CFSM-Lumen" target="_blank" rel="noopener">CFSM-Lumen</a></span></footer>`}
+function sampleSpeed(){const now=Date.now();const last=S.speedHist[S.speedHist.length-1];if(last&&now-last.t<1500)return;
+ const down=S.stats&&S.stats.globalSpeedIn!=null?num(S.stats.globalSpeedIn):S.servers.reduce((a,x)=>a+num(x.net_in_speed),0);
+ const up=S.stats&&S.stats.globalSpeedOut!=null?num(S.stats.globalSpeedOut):S.servers.reduce((a,x)=>a+num(x.net_out_speed),0);
+ S.speedHist.push({t:now,v:down+up});if(S.speedHist.length>48)S.speedHist.shift()}
+function sparkline(){const h=S.speedHist;if(h.length<2)return'<svg class="spark" viewBox="0 0 260 34" preserveAspectRatio="none"></svg>';
+ const max=Math.max(...h.map(x=>x.v),1);const pts=h.map((x,i)=>`${(i/(h.length-1)*256+2).toFixed(1)},${(30-x.v/max*26).toFixed(1)}`).join(' ');
+ return`<svg class="spark" viewBox="0 0 260 34" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${scheme().metric.trafficDown}" stroke-width="2" stroke-linejoin="round"/></svg>`}
 function kpis(){const st=S.stats||{};const total=st.total??S.servers.length,onlineN=st.online??S.servers.filter(online).length;
  const warn=S.servers.filter(s=>statusOf(s)==='warn').length,off=total-onlineN;
  const down=st.globalSpeedIn??S.servers.reduce((a,s)=>a+num(s.net_in_speed),0),up=st.globalSpeedOut??S.servers.reduce((a,s)=>a+num(s.net_out_speed),0);
@@ -169,10 +176,10 @@ function kpis(){const st=S.stats||{};const total=st.total??S.servers.length,onli
  const a=assetTotals();const locked=!isAdmin()&&!S.settings.allowVisitorAsset;
  return`<section class="kpis">
  <div class="kpi glass"><div class="big">${onlineN}<small> / ${total}</small></div><div class="lab">在线服务器</div><div class="sub">${off?`<span class="bad-t">离线 ${off} 台</span>`:''}${warn?` <span class="warn-t">告警 ${warn}</span>`:(!off?'全部在线':'')}</div></div>
- <div class="kpi glass"><div class="big" style="color:${speedColor(down+up)}">↓ ${fmtRate(down)}</div><div class="lab">实时带宽</div><div class="sub">↑ ${fmtRate(up)} · 合计 ${fmtRate(down+up)}</div></div>
+ <div class="kpi glass"><div class="big" style="color:${speedColor(down+up)}">↓ ${fmtRate(down)}</div><div class="lab">实时带宽</div><div class="sub">↑ ${fmtRate(up)} · 合计 ${fmtRate(down+up)}</div>${sparkline()}</div>
  <div class="kpi glass"><div class="big">${proc.toLocaleString()}<small> 进程</small></div><div class="lab">活跃进程 / 活跃连接</div><div class="sub">TCP ${tcp.toLocaleString()} · UDP ${udp.toLocaleString()} 条连接</div></div>
  ${locked?`<div class="kpi glass"><div class="big">🔒</div><div class="lab">资产概览</div><div class="sub">管理员已关闭访客查看</div></div>`
- :`<button class="kpi glass" id="assetCard"><div class="big">${money(a.remain)}<small> 剩余价值</small></div><div class="lab">资产概览 · ${a.list.length} 台机器</div><div class="sub">月均成本 ${money(a.monthly)}${a.expiring?` · <span class="warn-t">30 天内到期 ${a.expiring} 台</span>`:''} · 查看详情 ›</div></button>`}
+ :`<button class="kpi glass" id="assetCard"><div class="big">${money(a.remain)}<small> 剩余价值</small></div><div class="lab">资产概览 · ${S.servers.length} 台机器</div><div class="sub">月均成本 ${money(a.monthly)}${a.expiring?` · <span class="warn-t">30 天内到期 ${a.expiring} 台</span>`:''} · 查看详情 ›</div></button>`}
  </section>`}
 function filtersHtml(list){const f=S.filter;
  const continents=['全部',...new Set(S.servers.map(s=>CONTINENT[regionOf(s)]||'其他'))];
@@ -284,7 +291,7 @@ function renderDetail(){const s=S.detail;
  $('#app').innerHTML=topbar()+`
  <div class="row" style="margin-top:14px"><a class="pill" href="#/">‹ 返回</a>
  <span class="title-pill">${flagImg(regionOf(s))}&nbsp;${esc(s.name)}</span>
- <button class="pill" id="switchBtn">信息 ▾</button><span class="status ${st==='off'?'off':st==='warn'?'warn':''}">${st==='off'?'离线':st==='warn'?'告警':'在线'}</span></div>
+ <button class="pill" id="switchBtn">信息 ▾</button><span class="spacer"></span><span class="status ${st==='off'?'off':st==='warn'?'warn':''}">${st==='off'?'离线':st==='warn'?'告警':'在线'}</span></div>
  <section class="cols">
  <div class="col glass"><h3>系统</h3>
   <div class="kv"><span>CPU</span><b>${esc(s.cpu_info||'—')}${s.cpu_cores?' × '+s.cpu_cores:''}</b></div>
@@ -326,18 +333,21 @@ function renderDetail(){const s=S.detail;
  bindCharts()}
 /* 图表：SVG 手绘，预计算坐标 + 二分查找 + rAF 节流 tooltip */
 function series(key,fn){return S.history.map(r=>({t:num(r.timestamp),v:fn?fn(r):(r[key]==null?null:num(r[key]))})).filter(p=>p.t)}
-function linePath(pts,W,H,max){const ts=pts.map(p=>p.t),t0=Math.min(...ts),t1=Math.max(...ts)||t0+1;
- let d='',started=false;const coords=pts.map(p=>({x:8+(p.t-t0)/Math.max(1,t1-t0)*(W-16),y:p.v==null?null:H-8-clamp(p.v/max,0,1)*(H-22),...p}));
+function linePath(pts,W,H,max,min=0){const ts=pts.map(p=>p.t),t0=Math.min(...ts),t1=Math.max(...ts)||t0+1;
+ let d='',started=false;const coords=pts.map(p=>({x:34+(p.t-t0)/Math.max(1,t1-t0)*(W-42),y:p.v==null?null:H-8-clamp((p.v-min)/Math.max(1e-9,max-min),0,1)*(H-22),...p}));
  for(const c of coords){if(c.y==null){if(!S.connect)started=false;continue}d+=(started?'L':'M')+c.x.toFixed(1)+' '+c.y.toFixed(1);started=true}
  return{d,coords}}
 function chartHtml(id,title,unit,lines){const W=520,H=130;
  const all=lines.flatMap(l=>l.pts.map(p=>p.v)).filter(v=>v!=null);
- const max=Math.max(...all,1)*1.15;
- const paths=lines.map(l=>({...l,...linePath(l.pts,W,H,max)}));
+ let min=0,max=Math.max(...all,1)*1.15;
+ if(unit==='ms'&&all.length){const lo=Math.min(...all),hi=Math.max(...all),pad=Math.max(5,(hi-lo)*.25);min=Math.max(0,lo-pad);max=hi+pad}
+ const paths=lines.map(l=>({...l,...linePath(l.pts,W,H,max,min)}));
  const cur=lines.map(l=>{const v=[...l.pts].reverse().find(p=>p.v!=null);return v?`<span style="color:${l.color}">${l.name} ${fmtVal(v.v,unit)}</span>`:''}).join(' ');
  return`<div class="chart glass" data-chart="${id}"><h4><span>${title}</span><b>${cur}</b></h4>
  <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" data-svg="${id}">
- ${[0.25,0.5,0.75].map(f=>`<line x1="8" x2="${W-8}" y1="${H*f}" y2="${H*f}" stroke="var(--track)"/>`).join('')}
+ ${[0.25,0.5,0.75].map(f=>`<line x1="34" x2="${W-8}" y1="${H*f}" y2="${H*f}" stroke="var(--track)"/>`).join('')}
+ <text x="30" y="16" text-anchor="end" font-size="10" fill="var(--mut)">${fmtVal(max,unit)}</text>
+ <text x="30" y="${H-6}" text-anchor="end" font-size="10" fill="var(--mut)">${fmtVal(min,unit)}</text>
  ${paths.map(p=>`<path d="${p.d}" fill="none" stroke="${p.color}" stroke-width="2" stroke-linejoin="round"/>`).join('')}
  <line class="cross" y1="4" y2="${H-4}" stroke="var(--mut)" stroke-dasharray="3 3" style="display:none"/>
  ${paths.map(p=>`<circle class="pt" r="3.5" fill="${p.color}" style="display:none"/>`).join('')}
@@ -461,31 +471,39 @@ function setPath(obj,path,val){if(path.startsWith('bgColor')){obj[path]=val;retu
 /* ---------- 数据 / WS ---------- */
 async function refreshData(manual){try{const d=await api('/api/servers');
   S.servers=d.servers||[];S.stats=d.stats;S.regionStats=d.regionStats||{};S.sys=d.sysConfig||{};
-  S.lastData=Date.now();S.error=null;if(manual)toast('已刷新')}
+  S.lastData=Date.now();S.error=null;sampleSpeed();if(manual)toast('已刷新')}
  catch(e){S.error=e;if(manual)toast(errText(e),true)}
  S.loading=false;render()}
-let ws=null,wsTimer=null,wsStoppedByTimeout=false;
-function closeWs(){if(ws){try{ws.close()}catch(e){}ws=null}clearTimeout(wsTimer)}
-function connectWs(){if(S.paused||wsStoppedByTimeout||document.hidden)return;closeWs();
+let ws=null,wsTimer=null,wsStoppedByTimeout=false,wsIntentional=false,wsBackoff=2000,wsWatchdog=null,wsRenderTimer=null;
+function closeWs(){wsIntentional=true;if(ws){try{ws.close()}catch(e){}ws=null}clearTimeout(wsTimer);clearTimeout(wsWatchdog)}
+function scheduleWsRender(){if(wsRenderTimer)return;wsRenderTimer=setTimeout(()=>{wsRenderTimer=null;if(!S.paused)render()},700)}
+function armWatchdog(){clearTimeout(wsWatchdog);wsWatchdog=setTimeout(()=>{if(ws){wsIntentional=false;try{ws.close()}catch(e){}}},60000)}
+function connectWs(){if(S.paused||wsStoppedByTimeout||document.hidden)return;closeWs();wsIntentional=false;
  const detail=S.route.page==='detail';
  const u=new URL(API.replace(/^http/,'ws')+'/api/ws');
  u.searchParams.set('subscribe',detail?S.route.id:'all');
  if(u.host!==location.host&&token())u.searchParams.set('token',token());
- try{ws=new WebSocket(u.toString())}catch(e){S.wsState='off';render();return}
- ws.onopen=()=>{S.wsState='on';if(!detail)ws.send(JSON.stringify({type:'subscribe',scope:'all',ids:S.servers.slice(0,500).map(s=>s.id)}));
+ if(S.wsState!=='on'){S.wsState='connecting';render()}
+ try{ws=new WebSocket(u.toString())}catch(e){S.wsState='off';scheduleReconnect();return}
+ ws.onopen=()=>{const wasOff=S.wsState!=='on';S.wsState='on';wsBackoff=2000;armWatchdog();
+  if(!detail)ws.send(JSON.stringify({type:'subscribe',scope:'all',ids:S.servers.slice(0,500).map(x=>x.id)}));
   const mins=S.config&&num(S.config.frontend_ws_timeout_minutes);
   if(mins>0)wsTimer=setTimeout(()=>{wsStoppedByTimeout=true;closeWs();S.wsState='off';render();
    if(confirm(`实时连接已达到后台设置的 ${mins} 分钟上限，是否继续连接？`)){wsStoppedByTimeout=false;refreshData();connectWs()}},mins*60000);
-  render()};
- ws.onmessage=e=>{let msg;try{msg=JSON.parse(e.data)}catch(err){return}
+  if(wasOff)refreshData();else render()};
+ ws.onmessage=e=>{armWatchdog();let msg;try{msg=JSON.parse(e.data)}catch(err){return}
   if(msg.type==='ping'){ws.send(JSON.stringify({type:'pong',ts:Date.now()}));return}
   if(msg.type!=='batchUpdate')return;
   for(const u2 of msg.updates||[]){for(const smp of u2.samples||[]){const data=smp.data||smp.payload||smp.metrics||{};
-   const target=S.servers.find(s=>s.id===u2.serverId);if(target)Object.assign(target,data,{last_updated:smp.ts||Date.now()});
+   const target=S.servers.find(x=>x.id===u2.serverId);if(target)Object.assign(target,data,{last_updated:smp.ts||Date.now()});
    if(S.detail&&S.detail.id===u2.serverId)Object.assign(S.detail,data,{last_updated:smp.ts||Date.now()})}}
-  S.lastData=Date.now();if(!S.paused)render()};
- ws.onclose=()=>{if(S.wsState==='on'){S.wsState='off';render()}};
- ws.onerror=()=>{S.wsState='off'}}
+  S.lastData=Date.now();sampleSpeed();scheduleWsRender()};
+ ws.onclose=()=>{clearTimeout(wsWatchdog);if(wsIntentional||S.paused||document.hidden||wsStoppedByTimeout)return;
+  S.wsState='off';render();scheduleReconnect()};
+ ws.onerror=()=>{try{ws.close()}catch(e){}}}
+function scheduleReconnect(){if(S.paused||document.hidden||wsStoppedByTimeout)return;
+ const wait=wsBackoff;wsBackoff=Math.min(wsBackoff*2,30000);
+ setTimeout(()=>{if(!S.paused&&!document.hidden&&!wsStoppedByTimeout&&S.wsState!=='on')connectWs()},wait)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)closeWs();
  else if(!S.paused&&!wsStoppedByTimeout){refreshData();connectWs()}});
 function render(){applyAppearance();

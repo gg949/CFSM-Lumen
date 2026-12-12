@@ -22,27 +22,26 @@
 3. CF-Server-Monitor 后台自定义主题填测试地址验证：
 
    ```
-   https://github.com/guoba9968/CFSM-Lumen/tree/dist-preview
+   https://github.com/gg949/CFSM-Lumen/tree/dist-preview
    ```
 
 4. 测试通过后把 `preview` 合并到 `main`，Actions 自动更新 `dist`，后台正式地址：
 
    ```
-   https://github.com/guoba9968/CFSM-Lumen/tree/dist
+   https://github.com/gg949/CFSM-Lumen/tree/dist
    ```
 
-锁定某个测好的版本：把地址里的分支名换成产物分支上那个构建提交的 40 位 SHA，例如 `https://github.com/guoba9968/CFSM-Lumen/tree/<SHA>`（注意是 `dist` / `dist-preview` 上的构建提交，不是源码分支提交；锁版后不会跟随更新，需手动换 SHA）。
+锁定某个测好的版本：把地址里的分支名换成产物分支上那个构建提交的 40 位 SHA，例如 `https://github.com/gg949/CFSM-Lumen/tree/<SHA>`（注意是 `dist` / `dist-preview` 上的构建提交，不是源码分支提交；锁版后不会跟随更新，需手动换 SHA）。
 
 ## 安装（建仓）
 
 产物仅 `index.html` + `assets/`，符合官方 theme-develop.md 约定，无外部 CDN 依赖，系统字体栈。
 
-1. 在 GitHub 建仓库 `guoba9968/CFSM-Lumen`（Public，不要勾初始化 README），把源码包解压后的文件全部上传到 `main` 分支（`dist/` 不用传，已忽略；`.github/` 必须传，网页上传时注意隐藏文件夹别漏）。
+1. 在 GitHub 建仓库 `gg949/CFSM-Lumen`（Public，不要勾初始化 README），把源码包解压后的文件全部上传到 `main` 分支（`dist/` 不用传，已忽略；`.github/` 必须传，网页上传时注意隐藏文件夹别漏）。
 2. 仓库 Settings → Actions → General → Workflow permissions 选 **Read and write permissions** 并保存（否则 Actions 没法推产物分支）。
 3. 从 `main` 建 `preview` 分支（分支下拉框输入 `preview` 创建）。`dist` / `dist-preview` 不用建，Actions 首跑自动创建。
 4. 等 Actions 首跑完成，CF-Server-Monitor 后台 → 主题设置 / 自定义主题填上面的 `tree/dist`（正式）或 `tree/dist-preview`（测试）地址，保存并启用，刷新首页。管理员登录后在主题右上角「主题设置」里调整外观，保存即对所有访客生效。
 
-> 本仓库尚未创建、主题尚未上架主题商店；以上为建仓后步骤。
 
 ## 功能
 
