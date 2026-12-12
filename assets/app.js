@@ -410,7 +410,7 @@ function chartHtml(id,o){const W=o.w||520,H=o.h||150,lines=o.lines;
  <line class="cross" y1="${CH.t}" y2="${H-CH.b}" stroke="var(--mut)" stroke-dasharray="3 3" style="display:none"/>
  ${paths.map(p=>`<circle class="pt" r="3.5" fill="${p.color}" style="display:none"/>`).join('')}
  </svg><div class="tip" style="display:none"></div>
- <script type="application/json" data-chartdata="${id}">${JSON.stringify({unit:o.unit,w:W,lines:paths.map(p=>({name:p.name,color:p.color,coords:p.coords}))}).replace(/</g,'\\u003c')}<\/script></div>`}
+ <script type="application/json" data-chartdata="${id}">${JSON.stringify({unit:o.unit,w:W,h:H,lines:paths.map(p=>({name:p.name,color:p.color,coords:p.coords}))}).replace(/</g,'\\u003c')}<\/script></div>`}
 function rangeLabel(){return RANGES[S.rangeIdx??4][0]}
 function panelHead(title,extra){const n=S.history.length;
  const span=n>1?(num(S.history[n-1].timestamp)-num(S.history[0].timestamp))/36e5:0;
@@ -459,7 +459,16 @@ function bindCharts(){$$('[data-toggle]').forEach(b=>b.onclick=()=>{S[b.dataset.
     if(c&&c.y!=null){dot.setAttribute('cx',c.x);dot.setAttribute('cy',c.y);dot.style.display=''}else dot.style.display='none';
     return c&&c.v!=null?{name:l.name,color:l.color,v:c.v}:null}).filter(Boolean).sort((a,b)=>b.v-a.v);
    tip.innerHTML=new Date(ref.coords[idx].t).toLocaleString()+'<br>'+rows.map(rw=>`<span style="color:${rw.color}">●</span> ${esc(rw.name)} ${fmtVal(rw.v,data.unit)}`).join('<br>');
-   tip.style.display='block';tip.style.left=(cx/(data.w||520)*r.width)+'px';tip.style.top='38px'})});
+   /* 浮层贴竖直十字线、纵向居中于绘图区（SAO 式），左右自动选不溢出的一边 */
+   tip.style.display='block';
+   const br=box.getBoundingClientRect(),gap=14,tw=tip.offsetWidth,th=tip.offsetHeight;
+   const lineX=(r.left-br.left)+cx/(data.w||520)*r.width;
+   const plotCY=(r.top-br.top)+((CH.t+(data.h||150)-CH.b)/2)/(data.h||150)*r.height;
+   const fitsR=lineX+gap+tw<=br.width-4,fitsL=lineX-gap-tw>=4;
+   const onRight=fitsR||(!fitsL&&br.width-lineX>=lineX);
+   tip.classList.toggle('tip-r',onRight);tip.classList.toggle('tip-l',!onRight);
+   tip.style.left=clamp(onRight?lineX+gap:lineX-gap-tw,4,Math.max(4,br.width-tw-4))+'px';
+   tip.style.top=(th+8>=br.height?br.height/2:clamp(plotCY,th/2+4,br.height-th/2-4))+'px'})});
   svg.addEventListener('mouseleave',()=>{tip.style.display='none';cross.style.display='none';dots.forEach(d=>d.style.display='none')})})}
 /* ---------- 设置 ---------- */
 function saveLocal(){try{localStorage.setItem('cfsm_lumen_local',JSON.stringify({view:S.settings.view,lineChoice:S.settings.lineChoice,local:S.localSettings||null}))}catch(e){}}
